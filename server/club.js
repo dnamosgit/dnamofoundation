@@ -78,7 +78,7 @@ const DEFAULTS = {
 };
 
 const SLOTS = [
-  { id: 'logo', group: 'Logo', label: 'Logo and browser tab icon', src: 'fc/logo.jpg', max: 512 },
+  { id: 'logo', group: 'Logo', label: 'Logo and browser tab icon', src: 'logo.jpg', max: 512 },
   { id: 'hero1', group: 'Home slideshow', label: 'Slide 1', src: 'hero-1.jpg', max: 2000 },
   { id: 'hero2', group: 'Home slideshow', label: 'Slide 2', src: 'hero-2.jpg', max: 2000 },
   { id: 'hero3', group: 'Home slideshow', label: 'Slide 3', src: 'hero-3.jpg', max: 2000 },
@@ -122,9 +122,8 @@ for (const p of CLUB_PAGES) CLEAN[keyOf(p.slug)] = cleanPage;
 export const CLUB = {
   name: 'club',
   title: 'Dnamo Football Club',       // as written in each page's <title>
-  path: '/fc/',                        // where the site is reached until it has its own address
   dark: true,                          // dark is this site's own look; light is the visitor's choice
-  logo: '/fc/logo.jpg',
+  logo: '/logo.jpg',
   DEFAULTS,
   SLOTS,
   PAGES: ['./', ...CLUB_PAGES.map((p) => p.slug + '.html'), 'about.html#team', 'about.html#gallery'],

@@ -5,8 +5,8 @@
 //  - /embed/<key>.js shows pop-ups on a site hosted elsewhere.
 //  - Public pages pass through, with any content saved in the admin applied.
 import { handleAdmin } from '../server/admin.js';
-import { asset, notFound } from '../server/assets.js';
-import { savedContent, serveMedia, siteFor } from '../server/content.js';
+import { notFound } from '../server/assets.js';
+import { clubAddress, savedContent, serveMedia, siteFor } from '../server/content.js';
 import { activePopups } from '../server/popups.js';
 import { pageFile, render } from '../server/render.js';
 import { serveEmbed } from '../server/sites.js';
@@ -25,6 +25,13 @@ export async function onRequest(context) {
     if (path === base || path.startsWith(base + '/')) {
       return handleAdmin(context, base, path.slice(base.length) || '');
     }
+  }
+
+  // The Dnamo FC website is its own project now. Old /fc/ links go to its address.
+  if (path === '/fc' || path.startsWith('/fc/')) {
+    const host = env.DB ? await clubAddress(env).catch(() => '') : '';
+    if (!host) return page(context, url, await notFound(env, url));
+    return Response.redirect('https://' + host + (path.slice(3) || '/') + url.search, 302);
   }
 
   const media = path.match(/^\/media\/([0-9a-f]{24})$/);
@@ -46,14 +53,7 @@ export async function onRequest(context) {
     const headers = new Headers(request.headers);
     headers.delete('If-None-Match');
     headers.delete('If-Modified-Since');
-    const site = env.DB ? await siteFor(env, url.hostname, path).catch(() => null) : null;
-    // A site with its own web address has its pages at the top of that address:
-    // /tryouts there is the file kept under the site's own folder (/fc/tryouts).
-    if (site && site.ownHost) {
-      if (path.includes('..')) return page(context, url, await notFound(env, url), site);
-      const found = await asset(env, url, site.tpl.path + path.replace(/^\/+/, ''));
-      return page(context, url, found.ok ? found : await notFound(env, url), site);
-    }
+    const site = env.DB ? await siteFor(env).catch(() => null) : null;
     return page(context, url, await context.next(new Request(request, { headers })), site);
   }
   return context.next();
@@ -66,7 +66,7 @@ async function page(context, url, response, known) {
   if (request.method !== 'GET' || !env.DB) return response;
   if (!(response.headers.get('Content-Type') || '').includes('text/html')) return response;
   try {
-    const site = known || await siteFor(env, url.hostname, url.pathname);
+    const site = known || await siteFor(env);
     if (!site) return response;
     // Pop-ups are for real pages only, never the "page not found" page.
     const [saved, popups] = await Promise.all([

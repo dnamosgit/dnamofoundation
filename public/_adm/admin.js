@@ -110,7 +110,12 @@
   var isFull = function () { return site.kind === 'full'; };
   /* The Dnamo Football Club site, reached at /fc/ until it has its own address */
   var isClub = function () { return isFull() && site.template === 'club'; };
-  var sitePath = function (s) { return s.template === 'club' ? '/fc/' : '/'; };
+  /* Where a site can be looked at. The Dnamo FC site is its own website, at the web address set under Sites. */
+  var siteBase = function (s) {
+    if (s.template !== 'club') return '/';
+    var host = String(s.hostnames || '').split(',')[0].trim();
+    return host ? 'https://' + host + '/' : '';
+  };
   var allowed = function (s) { return (!s.full || isFull()) && (!s.club || isClub()) && (!s.owner || session.user.role === 'owner'); };
 
   var session = null;   // { user, sites }
@@ -136,7 +141,7 @@
     var top = h('header', { class: 'top' },
       h('div', { class: 'brand' }, h('img', { src: '/logo.png', alt: '', width: 24, height: 24 }), h('span', {}, 'Dnamo ', h('b', {}, 'Admin'))),
       h('label', { class: 'pick' }, 'Site', select),
-      h('a', { class: 'btn ghost small', href: isFull() ? sitePath(site) : 'https://' + site.hostnames.split(',')[0], target: '_blank', rel: 'noopener' }, 'View site'),
+      (isFull() ? siteBase(site) : 'https://' + site.hostnames.split(',')[0]) ? h('a', { class: 'btn ghost small', href: isFull() ? siteBase(site) : 'https://' + site.hostnames.split(',')[0], target: '_blank', rel: 'noopener' }, 'View site') : null,
       h('span', { class: 'who' }, state.user.name),
       h('button', { class: 'btn ghost small', type: 'button', onclick: function () {
         api('POST', '/logout', {}).then(load, load);
@@ -531,7 +536,7 @@
         h('p', { class: 'lead' }, 'Choose a page of ' + site.name + ', then change what it says. A dot marks a page you have changed.'),
         h('section', { class: 'card pagepick' },
           h('label', { class: 'field' }, h('span', {}, 'Page'), pick),
-          h('a', { class: 'btn ghost small', href: sitePath(site) + (current ? current.slug : ''), target: '_blank', rel: 'noopener' }, 'View this page')),
+          siteBase(site) ? h('a', { class: 'btn ghost small', href: siteBase(site) + (current ? current.slug : ''), target: '_blank', rel: 'noopener' }, 'View this page') : null),
         clubPage === 'home' ? pageClub() : pageAny(clubPage));
       return;
     }
@@ -687,7 +692,7 @@
         h('div', { class: 'pop-head' }, h('h2', {}, 'Profiles'), count),
         box,
         h('div', { class: 'actions' }, saveBtn, addBtn, status,
-          h('a', { class: 'btn ghost small', href: sitePath(site) + 'about#team', target: '_blank', rel: 'noopener' }, 'View on the site'))));
+          siteBase(site) ? h('a', { class: 'btn ghost small', href: siteBase(site) + 'about#team', target: '_blank', rel: 'noopener' }, 'View on the site') : null)));
   }
 
   var clubPage = 'home';
@@ -1219,7 +1224,7 @@
       var full = s.kind === 'full';
       var name = input('Name in this admin', s.name, { maxlength: 80 });
       var address = input(full ? 'Web address (optional)' : 'Web address', s.hostnames.split(',').join(', '), { placeholder: 'www.example.org' },
-        full ? 'The address this site is reached at, once it has its own domain.' : 'Where the site lives.');
+        full ? (s.template === 'club' ? 'Where the Dnamo FC website lives, for example dnamofc.pages.dev (later dnamofc.com). The "View" links use it, and old /fc/ links are forwarded to it.' : 'The address this site is reached at, once it has its own domain.') : 'Where the site lives.');
       var status = statusLine();
       var saveBtn = h('button', { class: 'btn small', type: 'button', onclick: function () {
         status.className = 'status'; status.textContent = 'Saving...';
@@ -1231,7 +1236,7 @@
       } }, 'Remove site');
       return h('section', { class: 'card' },
         h('div', { class: 'pop-head' }, h('h2', {}, s.name), h('span', { class: 'chip ' + (full ? 'live' : 'wait') }, full ? 'Hosted here' : 'Pop-ups only')),
-        h('p', { class: 'muted' }, full ? 'Everything on this site can be edited: name, logo, menus, photos, page content and pop-ups.' + (sitePath(s) === '/' ? '' : ' Until it has its own web address it is at ' + location.origin + sitePath(s))
+        h('p', { class: 'muted' }, full ? 'Everything on this site can be edited: name, logo, menus, photos, page content and pop-ups.' + (s.template === 'club' ? ' It is its own website, kept in its own project; what you save here appears on it straight away.' : '')
           : 'This site is hosted elsewhere. Pop-ups you make here show on it once the line below is added to its pages.'),
         h('div', { class: 'two' }, name, address),
         full ? null : [h('h3', {}, 'Line to add to the site'),

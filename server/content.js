@@ -4,23 +4,18 @@ import { now } from './auth.js';
 
 const MAX_UPLOAD = 1500000;   // bytes; the database allows up to 2 MB per row
 
-// Which site a request is for, as { id, tpl, ownHost }.
-// A site that is not the main one is reached under its own path (for example /fc/)
-// on any address, or at the top of a web address that belongs to it (ownHost).
-// Otherwise the site is matched by web address, falling back to the first site.
-export async function siteFor(env, hostname, pathname) {
-  const sites = (await env.DB.prepare("SELECT id, hostnames, template FROM sites WHERE kind = 'full' ORDER BY id").all()).results;
-  if (!sites.length) return null;
-  const under = sites.find((s) => {
-    const p = templateFor(s.template).path;
-    return p !== '/' && (pathname + '/').startsWith(p);
-  });
-  if (under) return { id: under.id, tpl: templateFor(under.template), ownHost: false };
-  const host = hostname.toLowerCase();
-  const hit = sites.find((s) => s.hostnames.split(',').map((h) => h.trim().toLowerCase()).includes(host));
-  const site = hit || sites.find((s) => templateFor(s.template).path === '/') || sites[0];
-  const tpl = templateFor(site.template);
-  return { id: site.id, tpl, ownHost: tpl.path !== '/' };
+// The site this project serves: the Foundation, as { id, tpl }, or null when it is not set up.
+// (The Dnamo FC website is its own project; this one only holds its admin.)
+export async function siteFor(env) {
+  const row = await env.DB.prepare("SELECT id, template FROM sites WHERE kind = 'full' AND template = 'foundation' ORDER BY id LIMIT 1").first();
+  return row ? { id: row.id, tpl: templateFor(row.template) } : null;
+}
+
+// Where the Dnamo FC website lives (the web address set for it under Sites), or ''.
+// Old /fc/ links are forwarded there.
+export async function clubAddress(env) {
+  const row = await env.DB.prepare("SELECT hostnames FROM sites WHERE kind = 'full' AND template = 'club' ORDER BY id LIMIT 1").first();
+  return row ? String(row.hostnames || '').split(',')[0].trim() : '';
 }
 
 // Only what has been saved, as { key: value }. Unsaved keys are absent.

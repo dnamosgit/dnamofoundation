@@ -35,7 +35,7 @@
     '.dnp-head{display:flex;align-items:center;justify-content:flex-start;gap:9px;margin:0;padding:10px 16px;background:#fff;color:#111;font:600 10.5px/1.2 Inter,system-ui,sans-serif;letter-spacing:.14em;text-transform:uppercase}' +
     '.dnp-wide.dnp-pinned{position:absolute;z-index:3;top:100px;right:20px;bottom:auto;width:min(500px,calc(100% - 40px))}' +
     '@media (min-width:1100px){.dnp-wide.dnp-pinned{top:auto;bottom:104px;right:104px;width:500px}}' +
-    '.dnp-dot{position:relative;flex:none;width:8px;height:8px;border-radius:50%;background:#ff3b30;animation:dnp-ping 1.8s ease-out infinite}' +
+    '.dnp-dot{position:relative;flex:none;width:8px;height:8px;border-radius:0;background:#ff3b30;animation:dnp-ping 1.8s ease-out infinite}' +
     '@keyframes dnp-ping{0%{box-shadow:0 0 0 0 rgba(255,59,48,.65)}70%{box-shadow:0 0 0 8px rgba(255,59,48,0)}100%{box-shadow:0 0 0 0 rgba(255,59,48,0)}}' +
     '.dnp-wide .dnp-img{order:2;width:100%;height:100%;min-height:210px;aspect-ratio:auto}' +
     '.dnp-wide .dnp-body{flex:1;display:flex;flex-direction:column;justify-content:center;align-items:stretch;text-align:left;padding:18px 18px 20px;border-top:0}' +
@@ -47,7 +47,7 @@
     '.dnp-wide:not(:has(.dnp-img)){display:block;width:360px}' +
     '.dnp-strip{padding:16px 12px 6px;background:#0b0b0b}' +
     '.dnp-wide.dnp-pinned.dnp-below{position:relative;left:auto;right:auto;top:auto;bottom:auto;width:auto;max-width:640px;margin:0 auto;z-index:auto}' +
-    '@media (max-width:600px){.dnp-card,.dnp-wide{left:12px;right:12px;bottom:12px;width:auto;max-width:none}.dnp-wide.dnp-pinned{left:12px;right:12px;top:92px;bottom:auto;width:auto}.dnp-wide .dnp-img{min-height:150px}.dnp-wide .dnp-text{-webkit-line-clamp:3}}' +
+    '@media (max-width:600px){.dnp-card,.dnp-wide{left:12px;right:12px;bottom:12px;width:auto;max-width:none}.dnp-wide.dnp-pinned{left:12px;right:12px;top:92px;bottom:auto;width:auto}.dnp-wide .dnp-img{min-height:0}.dnp-wide .dnp-text{-webkit-line-clamp:3}.dnp-wide{grid-template-columns:minmax(0,1fr) 34%}.dnp-head{padding:7px 12px;font-size:9.5px}.dnp-wide .dnp-body{padding:10px 12px 10px}.dnp-wide .dnp-title{font-size:17px;margin-bottom:4px}.dnp-wide .dnp-text{font-size:11.5px;line-height:1.4}.dnp-wide .dnp-btn{min-height:28px;margin-top:8px;padding:6px 13px;font-size:10.5px}.dnp-pips{padding:0 12px 9px}.dnp-strip{padding:12px 12px 4px}}' +
     '.dnp-pips{display:flex;align-items:center;gap:8px;padding:2px 18px 14px}' +
     '.dnp-pip{position:relative;width:8px;height:8px;margin:0;padding:0;border:0;border-radius:50%;background:#c4c4c4;cursor:pointer;transition:background-color .2s ease,transform .2s ease}' +
     '.dnp-pip::before{content:"";position:absolute;inset:-7px}' +

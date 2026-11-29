@@ -70,7 +70,7 @@ export async function currentUser(env, request) {
   const token = readCookie(request);
   if (!token) return null;
   return env.DB.prepare(
-    `SELECT u.id, u.email, u.name, u.role FROM sessions s JOIN users u ON u.id = s.user_id
+    `SELECT u.id, u.email, u.name, u.role, u.totp_enabled AS twoStep FROM sessions s JOIN users u ON u.id = s.user_id
      WHERE s.token_hash = ? AND s.expires_at > ?`).bind(await sha256(token), now()).first();
 }
 

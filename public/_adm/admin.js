@@ -62,7 +62,7 @@
       Array.prototype.forEach.call(form.elements, function (el) { if (el.name) data[el.name] = el.value; });
       msg.hidden = true;
       btn.disabled = true;
-      send(data).then(load).catch(function (err) {
+      send(data).then(function (r) { if (!(r && r.stay)) load(); }).catch(function (err) {
         msg.textContent = err.message;
         msg.hidden = false;
         btn.disabled = false;
@@ -89,7 +89,19 @@
     gateForm('Sign in', 'Dnamo admin center', [
       field('Email', 'email', 'email', { autocomplete: 'username' }),
       field('Password', 'password', 'password', { autocomplete: 'current-password' })
-    ], 'Sign in', function (data) { return api('POST', '/login', data); });
+    ], 'Sign in', function (data) {
+      return api('POST', '/login', data).then(function (res) {
+        if (res && res.ticket) { viewCode(res.ticket); return { stay: true }; }
+        return res;
+      });
+    });
+  }
+
+  /* The second step, for accounts with two-step sign-in on */
+  function viewCode(ticket) {
+    gateForm('Enter your code', 'Open your authenticator app and type the 6-digit code for Dnamo Admin. Lost your phone? Use one of your recovery codes instead.', [
+      field('Code', 'code', 'text', { autocomplete: 'one-time-code', inputmode: 'text', maxlength: 12 })
+    ], 'Sign in', function (data) { return api('POST', '/login/2fa', { ticket: ticket, code: data.code }); });
   }
 
   /* ---------- The app ---------- */
@@ -282,6 +294,10 @@
     paint(
       h('h1', {}, 'Welcome, ' + session.user.name.split(' ')[0]),
       h('p', { class: 'lead' }, 'You are managing ' + site.name + '.'),
+      !session.user.twoStep && (session.user.role === 'owner' || session.user.role === 'admin') ? h('section', { class: 'card note', style: 'margin-bottom:16px' },
+        h('h2', {}, 'Turn on two-step sign-in'),
+        h('p', { class: 'muted' }, 'Owners and admins can change anything on the sites. A code from an app on your phone, asked for after your password, keeps the account safe even if the password leaks. It takes two minutes.'),
+        h('button', { class: 'btn small', type: 'button', onclick: function () { go('account'); } }, 'Set it up')) : null,
       h('div', { class: 'cards' },
         edit,
         h('section', { class: 'card' },
@@ -1530,8 +1546,13 @@
           h('strong', {}, u.name + (me ? ' (you)' : '')),
           h('span', { class: 'muted small' }, u.email)),
         h('span', { class: 'chip' + (u.role === 'owner' ? ' live' : '') }, roleName(u.role)),
+        u.twoStep ? h('span', { class: 'chip live', title: 'Two-step sign-in is on' }, '2-step on') : null,
         !u.manageable ? null : h('div', { class: 'stack' },
           roleSelect(u, status),
+          u.twoStep ? h('button', { class: 'btn ghost small', type: 'button', onclick: function () {
+            if (!window.confirm('Turn off two-step sign-in for ' + u.name + '? Use this when they lost their phone. They are signed out and can set it up again.')) return;
+            api('POST', '/users/' + u.id + '/2fa-reset', {}).then(admins, bad(status));
+          } }, 'Reset 2-step') : null,
           h('button', { class: 'btn ghost small', type: 'button', onclick: function () {
             if (!window.confirm('Make a link that lets ' + u.name + ' choose a new password? Any earlier link stops working.')) return;
             api('POST', '/users/' + u.id + '/reset', {}).then(function (res) {
@@ -1706,7 +1727,54 @@
     paint(
       h('h1', {}, 'My account'),
       h('p', { class: 'lead' }, session.user.name + ' · ' + session.user.email + ' · ' + roleName(session.user.role)),
+      twoStepCard(),
       h('section', { class: 'card' }, h('h2', {}, 'Change password'), form));
+  }
+
+  /* Two-step sign-in: set up, recovery codes, turn off */
+  function twoStepCard() {
+    var box = h('section', { class: 'card' });
+    var status = statusLine();
+    function draw(parts) { box.textContent = ''; add(box, [h('h2', {}, 'Two-step sign-in')].concat(parts, [status])); status.textContent = ''; status.className = 'status'; }
+    function load() {
+      draw([h('p', { class: 'muted' }, 'Loading...')]);
+      api('GET', '/account/2fa').then(function (info) { return info.enabled ? on(info) : off(); }, bad(status));
+    }
+    function off() {
+      var pw = input('Your password', '', { type: 'password', autocomplete: 'current-password' });
+      draw([h('p', { class: 'muted' }, 'Off. When on, you type a 6-digit code from an authenticator app (Google Authenticator, Microsoft Authenticator, 1Password, Authy) after your password.'), pw,
+        h('div', { class: 'actions' }, h('button', { class: 'btn', type: 'button', onclick: function () {
+          status.className = 'status'; status.textContent = 'Working...';
+          api('POST', '/account/2fa/start', { password: pw.input.value }).then(setup, bad(status));
+        } }, 'Set up'))]);
+    }
+    function setup(res) {
+      var code = input('Code from the app', '', { inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: 8 }, 'The 6 digits it shows now.');
+      draw([h('p', {}, 'In your authenticator app choose to add an account and enter this key by hand (set to time-based):'), copyBox(res.secret, 2),
+        h('p', { class: 'muted small' }, 'On the phone with the app, you can also ', h('a', { href: res.uri }, 'open this link'), ' to add it.'),
+        code,
+        h('div', { class: 'actions' }, h('button', { class: 'btn', type: 'button', onclick: function () {
+          status.className = 'status'; status.textContent = 'Checking...';
+          api('POST', '/account/2fa/enable', { code: code.input.value }).then(function (r) { session.user.twoStep = 1; saved(r.codes); }, bad(status));
+        } }, 'Turn on'), h('button', { class: 'btn ghost', type: 'button', onclick: load }, 'Cancel'))]);
+    }
+    function saved(codes) {
+      draw([h('p', {}, 'Two-step sign-in is on. Save these recovery codes somewhere safe, such as a password manager. Each works once if you lose your phone. They are shown only now.'),
+        copyBox(codes.join('\n'), 8),
+        h('div', { class: 'actions' }, h('button', { class: 'btn', type: 'button', onclick: load }, 'I have saved them'))]);
+    }
+    function on(info) {
+      var pw = input('Your password', '', { type: 'password', autocomplete: 'current-password' });
+      var code = input('Current code', '', { inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: 8 });
+      draw([h('p', {}, 'On. ' + info.recoveryLeft + ' recovery code' + (info.recoveryLeft === 1 ? '' : 's') + ' left.'),
+        h('p', { class: 'muted small' }, 'To turn it off, confirm with your password and a current code.'),
+        h('div', { class: 'two' }, pw, code),
+        h('div', { class: 'actions' }, h('button', { class: 'btn ghost', type: 'button', onclick: function () {
+          api('POST', '/account/2fa/disable', { password: pw.input.value, code: code.input.value }).then(function () { session.user.twoStep = 0; load(); }, bad(status));
+        } }, 'Turn off'))]);
+    }
+    load();
+    return box;
   }
 
   /* ---------- Opening a one-time link: a new admin joins, or a password is chosen again ---------- */

@@ -6,6 +6,7 @@ import {
 import { text } from './valid.js';
 import { audit } from './audit.js';
 import { assignable, can, canManage, roleLabel } from './roles.js';
+import { checkCode, newRecoveryCodes, newSecret, otpauth } from './totp.js';
 
 export const MIN_PASSWORD = 12;
 const MAX_USERS = 25;
@@ -80,6 +81,10 @@ export async function joinRoutes(c) {
       ? { action: 'user.reset_done', category: 'Sign-in', target: who.email, summary: 'Chose a new password from a reset link' }
       : { action: 'user.joined', category: 'Create', target: who.email, summary: `Created an account (${roleLabel(who.role)}) from an invitation` });
   }
+  // Someone with two-step sign-in on signs in normally afterwards, so the reset link cannot skip the second step.
+  if (who && inv.kind === 'reset' && (await env.DB.prepare('SELECT totp_enabled FROM users WHERE id = ?').bind(userId).first()).totp_enabled) {
+    return c.json({ ok: true, signin: true });
+  }
   const token = await createSession(env, userId);
   return c.json({ ok: true }, 200, { 'Set-Cookie': sessionCookie(token, c.base, c.secure) });
 }
@@ -107,13 +112,56 @@ export async function accountRoutes(c) {
     return c.json({ ok: true }, 200, { 'Set-Cookie': sessionCookie(token, c.base, c.secure) });
   }
 
-  const m = sub.match(/^\/api\/(users|invites)(?:\/(\d+|invite))?(?:\/(reset))?$/);
+  // Two-step sign-in for the signed-in person's own account
+  if (sub.startsWith('/api/account/2fa')) {
+    const row = await env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(user.id).first();
+    const passwordOk = async () => {
+      if (await isLockedOut(env, user.email, ip)) { c.locked = true; return false; }
+      const ok = await checkPassword(String(body.password || '').slice(0, 200), row);
+      if (ok) await clearFailures(env, user.email, ip); else await recordFailure(env, user.email, ip);
+      return ok;
+    };
+    if (route === 'GET /account/2fa') {
+      let left = 0;
+      try { left = JSON.parse(row.recovery || '[]').length; } catch (e) { /* none */ }
+      return c.json({ enabled: !!row.totp_enabled, recoveryLeft: left });
+    }
+    if (route === 'POST /account/2fa/start') {
+      if (row.totp_enabled) return c.fail(400, 'Two-step sign-in is already on.');
+      if (!(await passwordOk())) return c.locked ? c.fail(429, 'Too many attempts. Try again in 15 minutes.') : c.fail(400, 'Your password is not right.');
+      const secret = newSecret();
+      await env.DB.prepare('UPDATE users SET totp_pending = ? WHERE id = ?').bind(secret, user.id).run();
+      return c.json({ secret: secret.match(/.{1,4}/g).join(' '), uri: otpauth(secret, user.email) });
+    }
+    if (route === 'POST /account/2fa/enable') {
+      if (row.totp_enabled || !row.totp_pending) return c.fail(400, 'Start the setup first.');
+      if (await isLockedOut(env, 'mfa:' + user.id, ip)) return c.fail(429, 'Too many attempts. Try again in 15 minutes.');
+      const step = await checkCode(row.totp_pending, body.code, 0);
+      if (!step) { await recordFailure(env, 'mfa:' + user.id, ip); return c.fail(400, 'That code is not right. Check the app and try the new one.'); }
+      const rec = await newRecoveryCodes();
+      await env.DB.prepare('UPDATE users SET totp_secret = totp_pending, totp_pending = NULL, totp_enabled = 1, totp_last = ?, recovery = ? WHERE id = ?')
+        .bind(step, JSON.stringify(rec.hashes), user.id).run();
+      await audit(env, user, ip, { action: '2fa.enable', category: 'Permission', target: user.email, summary: 'Turned on two-step sign-in' });
+      return c.json({ ok: true, codes: rec.codes });
+    }
+    if (route === 'POST /account/2fa/disable') {
+      if (!row.totp_enabled) return c.fail(400, 'Two-step sign-in is not on.');
+      if (!(await passwordOk())) return c.locked ? c.fail(429, 'Too many attempts. Try again in 15 minutes.') : c.fail(400, 'Your password is not right.');
+      if (!(await checkCode(row.totp_secret, body.code, row.totp_last))) { await recordFailure(env, 'mfa:' + user.id, ip); return c.fail(400, 'That code is not right.'); }
+      await env.DB.prepare('UPDATE users SET totp_secret = NULL, totp_pending = NULL, totp_enabled = 0, totp_last = 0, recovery = NULL WHERE id = ?').bind(user.id).run();
+      await audit(env, user, ip, { action: '2fa.disable', category: 'Permission', target: user.email, summary: 'Turned off two-step sign-in' });
+      return c.json({ ok: true });
+    }
+    return null;
+  }
+
+  const m = sub.match(/^\/api\/(users|invites)(?:\/(\d+|invite))?(?:\/(reset|2fa-reset))?$/);
   if (!m) return null;
   if (!can(user.role, 'users.manage')) return c.fail(403, 'Only the owner and admins can manage people.');
   const id = /^\d+$/.test(m[2] || '') ? Number(m[2]) : null;
 
   if (route === 'GET /users') {
-    const users = (await env.DB.prepare('SELECT id, email, name, role, created_at AS createdAt FROM users ORDER BY id').all()).results
+    const users = (await env.DB.prepare('SELECT id, email, name, role, created_at AS createdAt, totp_enabled AS twoStep FROM users ORDER BY id').all()).results
       .map((u) => ({ ...u, manageable: u.id !== user.id && canManage(user.role, u.role) }));
     const invites = (await env.DB.prepare(
       'SELECT id, kind, email, role, expires_at AS expiresAt FROM invites WHERE expires_at > ? ORDER BY id').bind(now()).all()).results
@@ -143,6 +191,19 @@ export async function accountRoutes(c) {
     if (!canManage(user.role, target.role)) return c.fail(403, 'You cannot manage that account.');
     await audit(env, user, ip, { action: 'user.reset_link', category: 'Permission', target: target.email, summary: `Made a password reset link for ${target.email}` });
     return c.json(await makeLink(env, 'reset', target.email, target.id, user.id, RESET_SECONDS, 'admin'));
+  }
+
+  // Lost phone: turn off someone else's two-step sign-in so they can set it up again
+  if (method === 'POST' && m[1] === 'users' && id && m[3] === '2fa-reset') {
+    const target = await env.DB.prepare('SELECT id, email, name, role FROM users WHERE id = ?').bind(id).first();
+    if (!target) return c.fail(404, 'That account no longer exists.');
+    if (target.id === user.id || !canManage(user.role, target.role)) return c.fail(403, 'You cannot manage that account.');
+    await env.DB.batch([
+      env.DB.prepare('UPDATE users SET totp_secret = NULL, totp_pending = NULL, totp_enabled = 0, totp_last = 0, recovery = NULL WHERE id = ?').bind(id),
+      env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(id),
+    ]);
+    await audit(env, user, ip, { action: '2fa.reset', category: 'Permission', target: target.email, summary: `Turned off two-step sign-in for ${target.name || target.email}` });
+    return c.json({ ok: true });
   }
 
   // Change someone's role. The owner's role never changes, and no one can become owner.

@@ -2,7 +2,7 @@
 import { asset, notFound } from './assets.js';
 import {
   checkPassword, clearFailures, createSession, currentUser, endSession, hashPassword,
-  isLockedOut, now, recordFailure, sameSecret, sessionCookie,
+  isLockedOut, now, recordFailure, sameSecret, sessionCookie, sha256,
 } from './auth.js';
 import { MIN_PASSWORD, accountRoutes, checkNewPassword, cleanEmail, joinRoutes, validEmail } from './accounts.js';
 import { saveContent, saveMedia, savedContent } from './content.js';
@@ -15,6 +15,7 @@ import {
 import { CATEGORIES, anonymous, audit, auditCsv, auditEntry, auditStats, listAudit, verifyAudit } from './audit.js';
 import { ROLES, can, permissionsFor, roleLabel } from './roles.js';
 import { RANGES, report } from './analytics.js';
+import { checkCode, useRecoveryCode } from './totp.js';
 
 const FILES = { '/admin.css': '/_adm/admin.css', '/admin.js': '/_adm/admin.js' };
 
@@ -122,9 +123,52 @@ export async function handleAdmin(context, base, sub) {
       return fail(401, 'Email or password is not right.');
     }
     await clearFailures(env, email, ip);
+    // With two-step sign-in on, the password alone is not enough: the code comes next.
+    if (row.totp_enabled) {
+      const ticket = [...crypto.getRandomValues(new Uint8Array(24))].map((b) => b.toString(16).padStart(2, '0')).join('');
+      await env.DB.batch([
+        env.DB.prepare('DELETE FROM mfa_pending WHERE expires_at <= ? OR user_id = ?').bind(now(), row.id),
+        env.DB.prepare('INSERT INTO mfa_pending (token_hash, user_id, expires_at) VALUES (?, ?, ?)').bind(await sha256(ticket), row.id, now() + 300),
+      ]);
+      return json({ ticket });
+    }
     await audit(env, { id: row.id, name: row.name, email: row.email, role: row.role }, ip,
       { action: 'auth.login', category: 'Sign-in', target: row.email, summary: 'Signed in' });
     const token = await createSession(env, row.id);
+    return json({ ok: true }, 200, { 'Set-Cookie': sessionCookie(token, base, secure) });
+  }
+
+  // The second step: a code from the authenticator app, or a one-time recovery code
+  if (route === 'POST /login/2fa') {
+    const pend = await env.DB.prepare('SELECT user_id FROM mfa_pending WHERE token_hash = ? AND expires_at > ?').bind(await sha256(String(body.ticket || '')), now()).first();
+    if (!pend) return fail(401, 'That sign-in took too long. Start again.');
+    const who = await env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(pend.user_id).first();
+    const key = 'mfa:' + pend.user_id;
+    if (!who) return fail(401, 'Start again.');
+    if (await isLockedOut(env, key, ip)) return fail(429, 'Too many attempts. Try again in 15 minutes.');
+    const actor = { id: who.id, name: who.name, email: who.email, role: who.role };
+    const typed = String(body.code || '').trim();
+    let method = '';
+    const step = await checkCode(who.totp_secret, typed, who.totp_last);
+    if (step) {
+      await env.DB.prepare('UPDATE users SET totp_last = ? WHERE id = ?').bind(step, who.id).run();
+      method = 'authenticator app';
+    } else {
+      const left = await useRecoveryCode(who.recovery, typed);
+      if (left) {
+        await env.DB.prepare('UPDATE users SET recovery = ? WHERE id = ?').bind(JSON.stringify(left), who.id).run();
+        method = 'recovery code';
+      }
+    }
+    if (!method) {
+      await recordFailure(env, key, ip);
+      await audit(env, actor, ip, { action: 'auth.failed', category: 'Failed sign-in', target: who.email, summary: 'Wrong two-step code' });
+      return fail(401, 'That code is not right.');
+    }
+    await clearFailures(env, key, ip);
+    await env.DB.prepare('DELETE FROM mfa_pending WHERE user_id = ?').bind(who.id).run();
+    await audit(env, actor, ip, { action: 'auth.login', category: 'Sign-in', target: who.email, summary: 'Signed in with two-step (' + method + ')' });
+    const token = await createSession(env, who.id);
     return json({ ok: true }, 200, { 'Set-Cookie': sessionCookie(token, base, secure) });
   }
 

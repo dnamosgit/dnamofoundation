@@ -97,7 +97,7 @@ export function pageMain(slug, all, live) {
     out += buttons(p.buttons);
     if (merged) out += '<div class="club-sec merged">' + sectionInner(first) + '</div>';
     out += '</div>';
-    if (p.sidePhoto) out += `\n  <img class="shot" src="${esc(p.sidePhoto)}" alt="" width="2000" height="1125" loading="lazy"${at(p.sidePhotoPos)}>`;
+    if (p.sidePhoto) out += `\n  <img class="shot" src="${esc(p.sidePhoto)}" alt="${esc(p.title)} at Dnamo FC, San Francisco youth soccer" width="2000" height="1125" loading="lazy"${at(p.sidePhotoPos)}>`;
     out += '\n</section>\n';
   }
 
@@ -131,7 +131,7 @@ export function pageMain(slug, all, live) {
     }
     // A section's photo sits beside it, on the right and the left in turn
     if (s.photo) {
-      inner = `<div class="sec-split${flip ? ' flip' : ''}"><div>${inner}</div><img class="shot" src="${esc(s.photo)}" alt="" width="2000" height="1125" loading="lazy"${at(s.photoPos)}></div>`;
+      inner = `<div class="sec-split${flip ? ' flip' : ''}"><div>${inner}</div><img class="shot" src="${esc(s.photo)}" alt="${esc(s.title || p.title)} at Dnamo FC, San Francisco youth soccer" width="2000" height="1125" loading="lazy"${at(s.photoPos)}></div>`;
       flip = !flip;
     }
     out += band(inner);
@@ -145,7 +145,7 @@ export function pageMain(slug, all, live) {
     inner += '<div class="coaches">' + (p.peopleOrder === 'manual' ? staff : sortPeople(staff)).map((m, i) => {
       const id = `<span class="h">${esc(m.name)}</span><span class="red">${esc(m.role)}</span>${m.license ? `<span class="lic">${esc(m.license)}</span>` : ''}`;
       const bio = String(m.bio || '').split(/\n+/).map((x) => x.trim()).filter(Boolean);
-      const img = `<img src="${esc(m.photo || '/person.svg')}" alt=""${m.photo ? '' : ' class="none"'} width="400" height="500" loading="lazy"${m.photo ? at(m.photoPos) : ''}>`;
+      const img = `<img src="${esc(m.photo || '/person.svg')}" alt="${m.photo ? esc(m.name + (m.role ? ', ' + m.role : '') + ' at Dnamo FC') : ''}"${m.photo ? '' : ' class="none"'} width="400" height="500" loading="lazy"${m.photo ? at(m.photoPos) : ''}>`;
       if (!bio.length) return `<article class="coach">${img}<div class="coach-body"><div class="coach-head">${id}</div></div></article>`;
       return `<article class="coach">${img}<div class="coach-body"><button class="coach-head" type="button" aria-expanded="false" aria-controls="coach-${i}">${id}<span class="coach-more" aria-hidden="true"></span></button>`
         + `<div class="coach-bio" id="coach-${i}" hidden>${bio.map((x) => `<p>${esc(x)}</p>`).join('')}</div></div></article>`;
@@ -165,7 +165,7 @@ export function pageMain(slug, all, live) {
       const profile = all.footer && all.footer.instagram;
       if (profile) inner += `<div class="row-wrap g12 club-btns"><a class="btn s" href="${esc(profile)}" target="_blank" rel="noopener">See more on Instagram</a></div>`;
     } else {
-      inner += '<div class="gallery">' + p.gallery.map((u) => `<img src="${esc(u)}" alt="" loading="lazy">`).join('') + '</div>';
+      inner += '<div class="gallery">' + p.gallery.map((u) => `<img src="${esc(u)}" alt="Dnamo FC youth soccer in San Francisco" loading="lazy">`).join('') + '</div>';
     }
     out += band(inner, 'gallery');
   }

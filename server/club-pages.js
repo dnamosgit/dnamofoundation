@@ -3,11 +3,21 @@
 // (tools/build-club.mjs) and redraws a page once it has been edited in the admin.
 import { CLUB_PAGES, keyOf } from './club-content.js';
 import { BEHOLD_FEED } from './instagram.js';
-import { href, image, list, multiline, obj, paragraphs, text } from './valid.js';
+import { focus, href, image, list, multiline, obj, paragraphs, text } from './valid.js';
+
+// How tall the banner across the top of a page is (empty is the standard height)
+export const BANNER_HEIGHTS = [
+  { id: '', label: 'Standard' },
+  { id: 'compact', label: 'Compact (slim strip)' },
+  { id: 'tall', label: 'Tall' },
+  { id: 'xl', label: 'Extra tall' },
+];
 
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const attr = (s) => esc(s).replace(/\n/g, '&#10;');
 // Text where **double stars** mark bold
+// The part of a photo kept in view when it is cropped: an inline style, or nothing for the middle
+const at = (pos) => (pos ? ` style="object-position:${esc(pos)}"` : '');
 const rich = (s) => esc(s).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
 
 // (kept for pages that still use the profile panel)
@@ -54,8 +64,9 @@ export function pageMain(slug, all, live) {
 
   // The banner across the top: the page photo with the title over it
   const family = group.length ? group[0].menu || group[0].label : '';
-  out += `<section class="pagehero${p.photo ? '' : ' plain'}">`;
-  if (p.photo) out += `<img src="${esc(p.photo)}" alt="" width="2000" height="1125" fetchpriority="high">`;
+  const tall = BANNER_HEIGHTS.some((b) => b.id && b.id === p.bannerHeight) ? ' bh-' + p.bannerHeight : '';
+  out += `<section class="pagehero${p.photo ? '' : ' plain'}${tall}">`;
+  if (p.photo) out += `<img src="${esc(p.photo)}" alt="" width="2000" height="1125" fetchpriority="high"${at(p.photoPos)}>`;
   out += '\n  <div class="w ph-in">';
   if (family || p.eyebrow) out += `<p class="eyebrow">${esc(family || p.eyebrow)}</p>`;
   out += `<h1 class="h">${esc(p.title)}</h1>`;
@@ -86,7 +97,7 @@ export function pageMain(slug, all, live) {
     out += buttons(p.buttons);
     if (merged) out += '<div class="club-sec merged">' + sectionInner(first) + '</div>';
     out += '</div>';
-    if (p.sidePhoto) out += `\n  <img class="shot" src="${esc(p.sidePhoto)}" alt="" width="2000" height="1125" loading="lazy">`;
+    if (p.sidePhoto) out += `\n  <img class="shot" src="${esc(p.sidePhoto)}" alt="" width="2000" height="1125" loading="lazy"${at(p.sidePhotoPos)}>`;
     out += '\n</section>\n';
   }
 
@@ -120,7 +131,7 @@ export function pageMain(slug, all, live) {
     }
     // A section's photo sits beside it, on the right and the left in turn
     if (s.photo) {
-      inner = `<div class="sec-split${flip ? ' flip' : ''}"><div>${inner}</div><img class="shot" src="${esc(s.photo)}" alt="" width="2000" height="1125" loading="lazy"></div>`;
+      inner = `<div class="sec-split${flip ? ' flip' : ''}"><div>${inner}</div><img class="shot" src="${esc(s.photo)}" alt="" width="2000" height="1125" loading="lazy"${at(s.photoPos)}></div>`;
       flip = !flip;
     }
     out += band(inner);
@@ -134,7 +145,7 @@ export function pageMain(slug, all, live) {
     inner += '<div class="coaches">' + (p.peopleOrder === 'manual' ? staff : sortPeople(staff)).map((m, i) => {
       const id = `<span class="h">${esc(m.name)}</span><span class="red">${esc(m.role)}</span>${m.license ? `<span class="lic">${esc(m.license)}</span>` : ''}`;
       const bio = String(m.bio || '').split(/\n+/).map((x) => x.trim()).filter(Boolean);
-      const img = `<img src="${esc(m.photo || '/person.svg')}" alt=""${m.photo ? '' : ' class="none"'} width="400" height="500" loading="lazy">`;
+      const img = `<img src="${esc(m.photo || '/person.svg')}" alt=""${m.photo ? '' : ' class="none"'} width="400" height="500" loading="lazy"${m.photo ? at(m.photoPos) : ''}>`;
       if (!bio.length) return `<article class="coach">${img}<div class="coach-body"><div class="coach-head">${id}</div></div></article>`;
       return `<article class="coach">${img}<div class="coach-body"><button class="coach-head" type="button" aria-expanded="false" aria-controls="coach-${i}">${id}<span class="coach-more" aria-hidden="true"></span></button>`
         + `<div class="coach-bio" id="coach-${i}" hidden>${bio.map((x) => `<p>${esc(x)}</p>`).join('')}</div></div></article>`;
@@ -195,7 +206,10 @@ export function cleanPage(v) {
     title,
     lead: text(v.lead, 200, 'The line under the title', false),
     photo: image(v.photo, 'The banner photo'),
+    photoPos: focus(v.photoPos),
+    bannerHeight: BANNER_HEIGHTS.some((b) => b.id === v.bannerHeight) ? String(v.bannerHeight || '') : '',
     sidePhoto: image(v.sidePhoto, 'The photo beside the introduction'),
+    sidePhotoPos: focus(v.sidePhotoPos),
     facts: list(v.facts || [], 4, 'Quick facts').map((f) => {
       const o = obj(f);
       return { label: text(o.label, 30, 'A quick fact label'), value: text(o.value, 60, 'A quick fact') };
@@ -215,6 +229,7 @@ export function cleanPage(v) {
         }),
         buttons: buttonList(o.buttons, 'Section'),
         photo: image(o.photo, `The photo for "${name || 'a section'}"`),
+        photoPos: focus(o.photoPos),
         highlight: !!o.highlight,
       };
     }),
@@ -224,7 +239,7 @@ export function cleanPage(v) {
     people: list(v.people || [], 40, 'Team members').map((m) => {
       const o = withLicense(obj(m));
       const name = text(o.name, 80, 'A name');
-      return { name, role: text(o.role, 80, `The title of ${name}`, false), license: text(o.license, 80, `The license of ${name}`, false), photo: image(o.photo, `The photo of ${name}`), bio: multiline(o.bio, 2500, `The profile of ${name}`, false) };
+      return { name, role: text(o.role, 80, `The title of ${name}`, false), license: text(o.license, 80, `The license of ${name}`, false), photo: image(o.photo, `The photo of ${name}`), photoPos: focus(o.photoPos), bio: multiline(o.bio, 2500, `The profile of ${name}`, false) };
     }),
     galleryTitle: text(v.galleryTitle, 80, 'The gallery heading', false),
     galleryIntro: text(v.galleryIntro, 300, 'The gallery introduction', false),

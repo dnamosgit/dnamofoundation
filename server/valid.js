@@ -68,6 +68,16 @@ export function video(v) {
   throw new Error('Use a full video link starting with https:// (YouTube, Vimeo, or a link to an .mp4 file).');
 }
 
+// Which part of a photo stays in view when it is cropped to fit: "x% y%" (50% 50% is the middle).
+// The middle is saved as empty, so a photo nobody adjusted carries nothing extra.
+export function focus(v) {
+  const s = String(v == null ? '' : v).trim();
+  if (!s) return '';
+  const m = s.match(/^(\d{1,3})% (\d{1,3})%$/);
+  if (!m || Number(m[1]) > 100 || Number(m[2]) > 100) throw new Error('That photo position is not valid.');
+  return Number(m[1]) === 50 && Number(m[2]) === 50 ? '' : s;
+}
+
 // A photo: one uploaded in the admin, or a picture file that is part of the site
 export function image(v, what) {
   const s = String(v == null ? '' : v).trim();

@@ -435,6 +435,7 @@
         var v = item[f.key];
         if (f.type === 'photo') {
           var value = v || '';
+          var ft = null;
           var img = h('img', { alt: '', src: value ? (value.charAt(0) === '/' ? value : '/' + value) : '/person.svg' });
           var st = h('span', { class: 'status', role: 'status' });
           var file = h('input', { type: 'file', accept: 'image/*', hidden: true, onchange: function () {
@@ -444,17 +445,22 @@
             prepare(chosen, f.size || 600).then(function (blob) {
               return api('POST', '/sites/' + site.id + '/media', blob, { 'X-File-Name': encodeURIComponent(chosen.name) });
             }).then(function (m) {
-              value = m.url; img.src = m.url; clear.hidden = false;
+              value = m.url; img.src = m.url; clear.hidden = false; if (ft) ft.refresh();
               st.className = 'status ok'; st.textContent = 'Uploaded. Save to publish.';
             }).catch(function (err) { st.className = 'status bad'; st.textContent = err.message; file.value = ''; });
           } });
           var clear = h('button', { class: 'btn ghost small', type: 'button', hidden: !value, onclick: function () {
-            value = ''; img.src = '/person.svg'; clear.hidden = true; st.className = 'status'; st.textContent = 'Removed. Save to publish.';
+            value = ''; img.src = '/person.svg'; clear.hidden = true; st.className = 'status'; st.textContent = 'Removed. Save to publish.'; if (ft) ft.refresh();
           } }, 'Remove photo');
           body.appendChild(h('div', { class: 'item-photo' + (f.wide ? ' wide' : '') }, img,
             h('div', {}, f.label ? h('span', { class: 'muted small' }, f.label) : null,
               h('div', { class: 'stack' }, h('button', { class: 'btn ghost small', type: 'button', onclick: function () { file.click(); } }, value ? 'Change photo' : 'Add photo'), clear), st, file)));
           readers[f.key] = function () { return value; };
+          if (f.focus) {
+            ft = focusTool({ pos: item[f.key + 'Pos'], ratio: f.focus, url: function () { return value; } });
+            body.appendChild(ft.el);
+            readers[f.key + 'Pos'] = ft.read;
+          }
         } else if (f.type === 'area') {
           var a = area(f.label, v, f.rows || 4, f.hint);
           body.appendChild(a);
@@ -719,9 +725,60 @@
   var linesRead = function (str) { return String(str || '').split('\n').map(function (x) { return x.trim(); }).filter(Boolean); };
   var parasRead = function (str) { return String(str || '').split(/\n\s*\n/).map(function (x) { return x.replace(/\s+/g, ' ').trim(); }).filter(Boolean); };
 
+  /* Choose which part of a photo stays in view when it is cropped to fit (so heads are not cut off).
+     Click or drag on the photo to the spot that matters; the strip under it shows the crop visitors see.
+     o: { pos: 'x% y%', ratio: width / height of the frame, or a function giving it, url: function returning the photo } */
+  function focusTool(o) {
+    var x = 50, y = 50;
+    var m = /^(\d+)% (\d+)%$/.exec(o.pos || '');
+    if (m) { x = Number(m[1]); y = Number(m[2]); }
+    var img = h('img', { alt: '', draggable: 'false' });
+    var dot = h('span', { class: 'focus-dot', 'aria-hidden': 'true' });
+    var stage = h('div', { class: 'focus-stage', title: 'Click or drag to the part that must stay in view' }, img, dot);
+    var cropImg = h('img', { alt: '' });
+    var crop = h('div', { class: 'focus-crop' }, cropImg);
+    var ratioOf = function () { return typeof o.ratio === 'function' ? o.ratio() : o.ratio; };
+    function paintIt() {
+      dot.style.left = x + '%'; dot.style.top = y + '%';
+      cropImg.style.objectPosition = x + '% ' + y + '%';
+      crop.style.aspectRatio = String(ratioOf());
+      crop.style.maxWidth = ratioOf() < 1 ? '170px' : '100%';
+    }
+    var dragging = false;
+    function set(e) {
+      var r = img.getBoundingClientRect();
+      if (!r.width || !r.height) return;
+      x = Math.max(0, Math.min(100, Math.round(((e.clientX - r.left) / r.width) * 100)));
+      y = Math.max(0, Math.min(100, Math.round(((e.clientY - r.top) / r.height) * 100)));
+      paintIt();
+    }
+    stage.addEventListener('pointerdown', function (e) { dragging = true; try { stage.setPointerCapture(e.pointerId); } catch (err) { /* fine */ } set(e); e.preventDefault(); });
+    stage.addEventListener('pointermove', function (e) { if (dragging) set(e); });
+    stage.addEventListener('pointerup', function () { dragging = false; });
+    stage.addEventListener('pointercancel', function () { dragging = false; });
+    var reset = h('button', { class: 'btn ghost small', type: 'button', onclick: function () { x = 50; y = 50; paintIt(); } }, 'Center');
+    var el = h('details', { class: 'focus' },
+      h('summary', {}, 'Adjust how this photo is cropped'),
+      h('p', { class: 'muted small' }, 'Click or drag on the photo to the part that must stay in view, such as the faces. The strip below shows what visitors will see.'),
+      stage, h('span', { class: 'muted small' }, 'What visitors see'), crop, h('div', { class: 'stack' }, reset));
+    var tool = {
+      el: el,
+      refresh: function () {
+        var u = o.url();
+        el.hidden = !u;
+        if (u) { var src = u.charAt(0) === '/' ? u : '/' + u; img.src = src; cropImg.src = src; }
+        paintIt();
+      },
+      read: function () { return x === 50 && y === 50 ? '' : x + '% ' + y + '%'; }
+    };
+    tool.refresh();
+    return tool;
+  }
+
   /* A row of photos that can be added to and removed from. max 1 makes it a single photo. */
   function photoList(urls, max, size) {
     var list = (urls || []).slice();
+    var listeners = [];
     var box = h('div', { class: 'photos mini' });
     var status = h('span', { class: 'status', role: 'status' });
     var file = h('input', { type: 'file', accept: 'image/*', hidden: true, onchange: function () {
@@ -748,9 +805,10 @@
           h('button', { class: 'add-photo', type: 'button', onclick: function () { file.click(); } },
             h('span', { class: 'plus', 'aria-hidden': 'true' }, '+'), max === 1 && list.length ? 'Replace photo' : 'Add a photo')));
       }
+      listeners.forEach(function (fn) { fn(); });
     }
     draw();
-    return { el: h('div', {}, box, status, file), read: function () { return list.slice(); } };
+    return { el: h('div', {}, box, status, file), read: function () { return list.slice(); }, on: function (fn) { listeners.push(fn); } };
   }
 
   /* Any inner page of the Dnamo Football Club site: title, introduction, sections, team and gallery */
@@ -764,20 +822,28 @@
     var btns = pipes('Buttons', v.buttons, ['label', 'href'], 3, BTN);
     var photo = photoList(v.photo ? [v.photo] : [], 1, 2000);
     var side = photoList(v.sidePhoto ? [v.sidePhoto] : [], 1, 1600);
+    var BANNER_RATIO = { '': 3, compact: 5.8, tall: 2.2, xl: 1.7 };
+    var bannerH = h('select', {}, [['', 'Standard'], ['compact', 'Compact (slim strip)'], ['tall', 'Tall'], ['xl', 'Extra tall']].map(function (o) {
+      return h('option', { value: o[0], selected: (v.bannerHeight || '') === o[0] }, o[1]);
+    }));
+    var photoFocus = focusTool({ pos: v.photoPos, ratio: function () { return BANNER_RATIO[bannerH.value] || 3; }, url: function () { return photo.read()[0] || ''; } });
+    var sideFocus = focusTool({ pos: v.sidePhotoPos, ratio: 1.4, url: function () { return side.read()[0] || ''; } });
+    photo.on(photoFocus.refresh); side.on(sideFocus.refresh);
+    bannerH.addEventListener('change', function () { photoFocus.refresh(); });
     var sections = itemList(v.sections.map(function (x) {
-      return { title: x.title, text: x.text.join('\n\n'), points: x.points.join('\n'), rows: pipesText(x.rows, ['label', 'value', 'note']), buttons: pipesText(x.buttons, ['label', 'href']), photo: x.photo || '', highlight: !!x.highlight };
-    }), { addLabel: 'Add a section', max: 12, blank: { title: '', text: '', points: '', rows: '', buttons: '', photo: '', highlight: false }, fields: [
+      return { title: x.title, text: x.text.join('\n\n'), points: x.points.join('\n'), rows: pipesText(x.rows, ['label', 'value', 'note']), buttons: pipesText(x.buttons, ['label', 'href']), photo: x.photo || '', photoPos: x.photoPos || '', highlight: !!x.highlight };
+    }), { addLabel: 'Add a section', max: 12, blank: { title: '', text: '', points: '', rows: '', buttons: '', photo: '', photoPos: '', highlight: false }, fields: [
       { key: 'title', label: 'Heading' },
       { key: 'text', label: 'Text', type: 'area', rows: 4, hint: 'Leave an empty line between paragraphs. Put **two stars** around words to make them bold.' },
       { key: 'points', label: 'Bullet points', type: 'area', rows: 4, hint: 'One per line.' },
       { key: 'rows', label: 'Table', type: 'area', rows: 4, hint: 'One row per line: the name, then " | ", the figure, then " | ", the small print. For example: Training | $561 per season | 1 training per week' },
       { key: 'buttons', label: 'Buttons', type: 'area', rows: 2, hint: BTN },
-      { key: 'photo', type: 'photo', size: 1600, wide: true, label: 'Photo beside this section (optional)' },
+      { key: 'photo', type: 'photo', size: 1600, wide: true, focus: 1.4, label: 'Photo beside this section (optional)' },
       { key: 'highlight', type: 'check', label: 'Show as a call to action (large and centred, on a dark band)' }
     ] });
     var pTitle = input('Heading', v.peopleTitle), pIntro = area('Introduction', v.peopleIntro, 3);
     var people = itemList(v.people, { addLabel: 'Add a profile', max: 40, blank: { name: '', role: 'Coach', license: '', photo: '', bio: '' }, fields: [
-      { key: 'photo', type: 'photo' },
+      { key: 'photo', type: 'photo', focus: 0.8 },
       { key: 'name', label: 'Name' },
       { key: 'role', label: 'Title', hint: 'For example: Coach, or Director of Goalkeepers.' },
       { key: 'license', label: 'License (optional)', hint: 'For example: USSF C License.' },
@@ -818,10 +884,10 @@
     syncSource();
     var read = function () {
       return {
-        eyebrow: eyebrow.input.value, title: title.input.value, lead: lead.input.value, photo: photo.read()[0] || '', sidePhoto: side.read()[0] || '',
+        eyebrow: eyebrow.input.value, title: title.input.value, lead: lead.input.value, photo: photo.read()[0] || '', photoPos: photoFocus.read(), bannerHeight: bannerH.value, sidePhoto: side.read()[0] || '', sidePhotoPos: sideFocus.read(),
         facts: facts.read(), body: body.read(), buttons: btns.read(),
         sections: sections.read().map(function (x) {
-          return { title: x.title, text: parasRead(x.text), points: linesRead(x.points), rows: pipesRead(x.rows, ['label', 'value', 'note']), buttons: pipesRead(x.buttons, ['label', 'href']), photo: x.photo || '', highlight: !!x.highlight };
+          return { title: x.title, text: parasRead(x.text), points: linesRead(x.points), rows: pipesRead(x.rows, ['label', 'value', 'note']), buttons: pipesRead(x.buttons, ['label', 'href']), photo: x.photo || '', photoPos: x.photoPos || '', highlight: !!x.highlight };
         }),
         peopleTitle: pTitle.input.value, peopleIntro: pIntro.input.value, peopleOrder: pOrder.value, people: people.read(),
         galleryTitle: gTitle.input.value, galleryIntro: gIntro.input.value, gallerySource: gSource.value,
@@ -831,9 +897,10 @@
     return [
       h('section', { class: 'card' }, h('h2', {}, 'Banner'),
         h('p', { class: 'muted' }, 'The wide photo across the top of the page, with the title over it. A wide photo works best.'),
-        eyebrow, title, lead, h('h3', {}, 'Banner photo'), photo.el),
+        eyebrow, title, lead, h('h3', {}, 'Banner photo'), photo.el,
+        h('label', { class: 'field' }, h('span', {}, 'Banner height'), bannerH), photoFocus.el),
       h('section', { class: 'card' }, h('h2', {}, 'Introduction'), facts, body, btns,
-        h('h3', {}, 'Photo beside the introduction'), side.el),
+        h('h3', {}, 'Photo beside the introduction'), side.el, sideFocus.el),
       h('section', { class: 'card' }, h('h2', {}, 'Sections'),
         h('p', { class: 'muted' }, 'The blocks down the page, in this order. Leave any part of a section empty to leave it out. Each section can have a photo beside it.'), sections.el),
       h('section', { class: 'card' }, h('h2', {}, 'People'),

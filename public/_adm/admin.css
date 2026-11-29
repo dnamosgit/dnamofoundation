@@ -209,3 +209,14 @@ button,input,select,textarea{font:inherit}
 .crew-edit{padding:6px 14px 18px;border-top:1px solid var(--line)}
 .crew-edit .item-photo{margin-top:12px}
 .item-photo.tall img{width:96px;height:120px}
+
+/* Choosing which part of a photo stays in view when it is cropped */
+.focus{margin:10px 0 14px;border:1px solid var(--line);padding:10px 12px;background:var(--fill)}
+.focus[hidden]{display:none}
+.focus summary{cursor:pointer;font-weight:600;font-size:13px}
+.focus-stage{position:relative;display:block;width:100%;max-width:420px;margin:8px 0 12px;cursor:crosshair;touch-action:none;user-select:none;line-height:0}
+.focus-stage img{display:block;width:100%;height:auto;pointer-events:none}
+.focus-dot{position:absolute;width:26px;height:26px;margin:-13px 0 0 -13px;border:2px solid #fff;border-radius:50%;box-shadow:0 0 0 2px rgba(0,0,0,.55),inset 0 0 0 2px rgba(0,0,0,.35);pointer-events:none}
+.focus-dot::after{content:"";position:absolute;left:50%;top:50%;width:4px;height:4px;margin:-2px 0 0 -2px;border-radius:50%;background:#fff}
+.focus-crop{overflow:hidden;width:100%;max-width:100%;margin:6px 0 10px;background:var(--fill);border:1px solid var(--line)}
+.focus-crop img{display:block;width:100%;height:100%;object-fit:cover}

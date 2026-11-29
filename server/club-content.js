@@ -49,11 +49,11 @@ export const CLUB_PAGES = [
 export const keyOf = (slug) => slug.replace(/-/g, '');
 
 const page = (p) => ({
-  eyebrow: '', title: '', lead: '', photo: '', sidePhoto: '', facts: [], body: [], buttons: [], sections: [],
+  eyebrow: '', title: '', lead: '', photo: '', photoPos: '', bannerHeight: '', sidePhoto: '', sidePhotoPos: '', facts: [], body: [], buttons: [], sections: [],
   peopleTitle: '', peopleIntro: '', peopleOrder: 'title', people: [],
   galleryTitle: '', galleryIntro: '', gallerySource: 'photos', galleryCount: 12, galleryFeed: '', gallery: [], ...p,
 });
-const section = (s) => ({ title: '', text: [], points: [], rows: [], buttons: [], photo: '', highlight: false, ...s });
+const section = (s) => ({ title: '', text: [], points: [], rows: [], buttons: [], photo: '', photoPos: '', highlight: false, ...s });
 // Written as "Title · License" below; kept as two separate fields
 const person = (name, role, bio) => {
   const [title, ...rest] = role.split(' · ');

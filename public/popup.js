@@ -246,11 +246,16 @@
     if (set.length) set = set.filter(function (p) { return p.layout === set[0].layout; });
     if (!set.length) return;
     var next = set[0];
-    var tries = 0;
+    var tries = 0, holidayTries = 0;
     (function start() {
       // On phones the site opens with a logo screen; wait for it to clear first.
       var splash = document.querySelector('.splash');
       if (splash && !splash.classList.contains('done') && getComputedStyle(splash).display !== 'none' && tries++ < 30) {
+        setTimeout(start, 200);
+        return;
+      }
+      // The holiday popup (holiday.js) goes first; this one waits until it has closed (at most about 15 seconds)
+      if (window.dnamoHolidayBusy && holidayTries++ < 75) {
         setTimeout(start, 200);
         return;
       }

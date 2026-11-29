@@ -91,9 +91,9 @@
        and has no close button. On every other page it floats in the corner and can be closed. */
     var pin = wide && !opts.preview ? document.querySelector('.hero2') : null;
     if (pin) card.classList.add('dnp-pinned');
-    /* On a phone or tablet the card would cover the hero photo, so it sits just below the hero instead */
-    var below = !!pin && window.matchMedia('(max-width: 1099px)').matches;
-    if (below) card.classList.add('dnp-below');
+    /* Where the card sits on the home page is worked out by arrange() below: on a computer it is lined up with the
+       top of the headline; on a phone or tablet, or where there is no room, it sits just below the hero instead */
+    var below = false, strip = null;
     if (opts.preview) card.appendChild(el('p', 'dnp-note', 'Preview'));
 
     var x = el('button', 'dnp-x');
@@ -199,14 +199,82 @@
     x.addEventListener('click', close);
     if (!pin) document.addEventListener('keydown', keys);
 
+    /* The home page card: on a computer its top edge is level with the top of the headline ("Dnamo Football Club") and
+       never higher, on the right of the hero, beside the headline and not over it. It is measured from the page, so it
+       holds at every window size. With no room beside the headline (narrow or short windows), or on a phone or tablet,
+       it sits just below the hero. */
+    function arrange() {
+      if (!pin) return;
+      var heroBox = pin.getBoundingClientRect();
+      var wantBelow = window.matchMedia('(max-width: 1099px)').matches;
+      var top = 0, right = 104, width = 500;
+      if (!wantBelow) {
+        var h1 = pin.querySelector('h1');
+        if (!h1) {
+          wantBelow = true;
+        } else {
+          var range = document.createRange();
+          range.selectNodeContents(h1);
+          var lines = range.getClientRects();
+          var textRight = range.getBoundingClientRect().right - heroBox.left;
+          // The top of the headline's capital letters, inside the hero. It comes from the layout (not from where the
+          // headline is drawn right now, which changes for a moment while it slides in): the line's baseline, found with
+          // a zero-size marker, minus the height of a capital letter in the headline's font.
+          var marker = document.createElement('span');
+          marker.style.cssText = 'display:inline-block;width:0;height:0';
+          h1.insertBefore(marker, h1.firstChild);
+          var off = 0, node = marker;
+          while (node && node !== pin) { off += node.offsetTop; node = node.offsetParent; }
+          h1.removeChild(marker);
+          var capHeight = 0;
+          try {
+            var ctx = document.createElement('canvas').getContext('2d');
+            ctx.font = getComputedStyle(h1).font;
+            capHeight = ctx.measureText('D').actualBoundingBoxAscent || 0;
+          } catch (e) { /* the top of the line is used instead */ }
+          top = node === pin ? off - capHeight : (lines.length ? lines[0].top - heroBox.top : h1.getBoundingClientRect().top - heroBox.top);
+          var room = function (r) { return heroBox.width - r - textRight - 28; };   // space between headline and card
+          if (room(right) < width) right = 40;
+          width = Math.min(500, room(right));
+          var cardH = card.offsetHeight || 250;
+          if (width < 400 || top + cardH > heroBox.height - 16) wantBelow = true;
+        }
+      }
+      if (wantBelow) {
+        card.style.top = card.style.right = card.style.width = card.style.bottom = '';
+        if (!below) {
+          below = true;
+          card.classList.add('dnp-below');
+          strip = strip || el('div', 'dnp-strip');
+          strip.appendChild(card);
+          var band = pin.closest('section') || pin;
+          band.parentNode.insertBefore(strip, band.nextSibling);
+        }
+      } else {
+        if (below) {
+          below = false;
+          card.classList.remove('dnp-below');
+          pin.appendChild(card);
+          if (strip) strip.remove();
+        }
+        card.style.top = Math.round(top) + 'px';
+        card.style.bottom = 'auto';
+        card.style.right = right + 'px';
+        card.style.width = Math.round(width) + 'px';
+      }
+    }
+    var arrangeTimer = null;
+    function rearrange() { clearTimeout(arrangeTimer); arrangeTimer = setTimeout(arrange, 80); }
+
     open = close;
-    if (below) {
-      var strip = el('div', 'dnp-strip');
-      strip.appendChild(card);
-      var band = pin.closest('section') || pin;
-      band.parentNode.insertBefore(strip, band.nextSibling);
-    } else (pin || document.body).appendChild(card);
+    (pin || document.body).appendChild(card);
     go(0);
+    if (pin) {
+      arrange();
+      window.addEventListener('resize', rearrange);
+      if (document.fonts && document.fonts.ready) document.fonts.ready.then(arrange);
+      window.addEventListener('load', arrange);
+    }
     card.offsetWidth;                 // start the slide from the hidden state
     card.classList.add('dnp-in');
     schedule();

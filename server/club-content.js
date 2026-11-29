@@ -494,3 +494,5 @@ CLUB_PAGES.forEach((meta, i) => {
   const first = p.sections.find((s) => !s.rows.length && (s.text.length || s.points.length));
   if (first && p.sections.length > 1) first.photo = SHOTS[(at + 2) % 4];
 });
+// These two are tables first: no photo beside the introduction, the text and table are centred
+for (const slug of ['agegroups', 'fees']) CLUB_DEFAULTS[slug].sidePhoto = '';

@@ -75,12 +75,12 @@ export function pageMain(slug, all, live) {
   // When an introduction has a photo beside it and the first section is a table (age groups, fees),
   // the table moves up under the introduction text, so the photo sits beside both and no space is left empty.
   const first = p.sections[0];
-  const merged = !!(p.sidePhoto && first && !first.highlight && !first.photo && first.rows.length >= 3);
+  const merged = !!((p.sidePhoto || p.body.length) && first && !first.highlight && !first.photo && first.rows.length >= 3);
   const sections = merged ? p.sections.slice(1) : p.sections;
 
   // The introduction: quick facts, text and buttons, with a photo beside them
   if (p.facts.length || p.body.length || p.buttons.length || p.sidePhoto) {
-    out += `<section class="w ${p.sidePhoto ? 'split2 ' : ''}club-top${merged ? ' merged' : ''}">\n  <div>`;
+    out += `<section class="w ${p.sidePhoto ? 'split2 ' : ''}club-top${merged ? ' merged' : ''}${merged && !p.sidePhoto ? ' centered' : ''}">\n  <div>`;
     if (p.facts.length) out += '<dl class="facts">' + p.facts.map((f) => `<div><dt>${esc(f.label)}</dt><dd>${esc(f.value)}</dd></div>`).join('') + '</dl>';
     if (p.body.length) out += '<div class="prose">' + p.body.map((x) => `<p>${rich(x)}</p>`).join('') + '</div>';
     out += buttons(p.buttons);

@@ -35,12 +35,11 @@
     '.dnp-head{display:flex;align-items:center;justify-content:flex-start;gap:9px;margin:0;padding:10px 16px;background:#fff;color:#111;font:600 10.5px/1.2 Inter,system-ui,sans-serif;letter-spacing:.14em;text-transform:uppercase}' +
     '.dnp-wide.dnp-pinned{position:absolute;z-index:3;top:100px;right:20px;bottom:auto;width:min(500px,calc(100% - 40px))}' +
     '@media (min-width:1100px){.dnp-wide.dnp-pinned{top:auto;bottom:104px;right:104px;width:500px}}' +
-    '.dnp-noimg .dnp-head{justify-content:center}' +
     '.dnp-dot{position:relative;flex:none;width:8px;height:8px;border-radius:50%;background:#ff3b30;animation:dnp-ping 1.8s ease-out infinite}' +
     '@keyframes dnp-ping{0%{box-shadow:0 0 0 0 rgba(255,59,48,.65)}70%{box-shadow:0 0 0 8px rgba(255,59,48,0)}100%{box-shadow:0 0 0 0 rgba(255,59,48,0)}}' +
     '.dnp-wide .dnp-img{order:2;width:100%;height:100%;min-height:210px;aspect-ratio:auto}' +
-    '.dnp-wide .dnp-body{flex:1;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;padding:18px 18px 20px;border-top:0}' +
-    '.dnp-wide .dnp-title{font-size:21px;margin-right:0}' +
+    '.dnp-wide .dnp-body{flex:1;display:flex;flex-direction:column;justify-content:center;align-items:stretch;text-align:left;padding:18px 18px 20px;border-top:0}' +
+    '.dnp-wide .dnp-title{font-size:21px;margin-right:0;text-align:center}' +
     '.dnp-wide .dnp-text{font-size:12.5px;line-height:1.55;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:6;overflow:hidden}' +
     '.dnp-wide .dnp-btn{align-self:center;width:auto;min-height:32px;margin-top:12px;padding:8px 16px;border-radius:0;background:#eb2323;color:#fff;font-size:11.5px;box-shadow:0 2px 0 #a51414;transition:background-color .2s ease,transform .1s ease,box-shadow .1s ease}' +
     '.dnp-wide .dnp-btn:hover,.dnp-wide .dnp-btn:focus-visible{background:#c81a1a;color:#fff;text-decoration:none}' +
@@ -76,7 +75,6 @@
     card.setAttribute('aria-label', 'Announcement');
 
     var wide = p.layout === 'wide';
-    if (wide && !p.image) card.classList.add('dnp-noimg');
     /* On the Dnamo FC home page the wide card is part of the hero: it sits over the hero, scrolls away with it
        and has no close button. On every other page it floats in the corner and can be closed. */
     var pin = wide && !opts.preview ? document.querySelector('.hero2') : null;

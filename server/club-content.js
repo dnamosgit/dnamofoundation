@@ -482,7 +482,7 @@ export const CLUB_DEFAULTS = {
   }),
 };
 
-// Photos. Every page gets a banner; pages with an introduction get a photo beside it;
+// Photos. Every page gets a banner. An introduction has no photo beside it unless one is added in the admin (it is then centred);
 // the first section that is text or bullet points gets one too. These are stand-ins
 // taken in turn from the four photos the site has, to be replaced in the admin.
 const SHOTS = ['/hero-1.jpg', '/hero-2.jpg', '/hero-3.jpg', '/hero-4.jpg'];
@@ -490,9 +490,7 @@ CLUB_PAGES.forEach((meta, i) => {
   const p = CLUB_DEFAULTS[meta.slug];
   if (!p.photo) p.photo = SHOTS[i % 4];
   const at = SHOTS.indexOf(p.photo);
-  if (p.body.length) p.sidePhoto = SHOTS[(at + 1) % 4];
   const first = p.sections.find((s) => !s.rows.length && (s.text.length || s.points.length));
   if (first && p.sections.length > 1) first.photo = SHOTS[(at + 2) % 4];
 });
-// These two are tables first: no photo beside the introduction, the text and table are centred
-for (const slug of ['agegroups', 'fees']) CLUB_DEFAULTS[slug].sidePhoto = '';
+

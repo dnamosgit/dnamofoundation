@@ -91,7 +91,7 @@ export function pageMain(slug, all, live) {
 
   // The introduction: quick facts, text and buttons, with a photo beside them
   if (p.facts.length || p.body.length || p.buttons.length || p.sidePhoto) {
-    out += `<section class="w ${p.sidePhoto ? 'split2 ' : ''}club-top${merged ? ' merged' : ''}${merged && !p.sidePhoto ? ' centered' : ''}">\n  <div>`;
+    out += `<section class="w ${p.sidePhoto ? 'split2 ' : ''}club-top${merged ? ' merged' : ''}${p.sidePhoto ? '' : ' centered'}">\n  <div>`;
     if (p.facts.length) out += '<dl class="facts">' + p.facts.map((f) => `<div><dt>${esc(f.label)}</dt><dd>${esc(f.value)}</dd></div>`).join('') + '</dl>';
     if (p.body.length) out += '<div class="prose">' + p.body.map((x) => `<p>${rich(x)}</p>`).join('') + '</div>';
     out += buttons(p.buttons);

@@ -863,6 +863,8 @@
     var b1 = pair('First button', v.button1), b2 = pair('Second button', v.button2);
     var video = input('Background video link (optional)', v.video, { placeholder: 'https://' },
       'Paste a YouTube or Vimeo link, or a link to an .mp4 file. It plays silently on a loop behind the headline, in place of the photo slideshow. Leave empty to show the photos.');
+    var videoPhone = input('Phone video link (optional)', v.videoPhone || '', { placeholder: 'https://' },
+      'A tall (vertical) video for phones, from Vimeo, YouTube or an .mp4 link. Phones play this one; tablets and computers play the background video above. Leave empty to use the same video everywhere.');
     var ticker = lines('Scrolling words', v.ticker, 12, 'One per line. They scroll across the page under the photo.');
     var lEye = input('Small label', v.levelsEyebrow), lTitle = input('Heading', v.levelsTitle);
     var lIntro = paras('Text under the heading', v.levelsIntro, 5);
@@ -875,7 +877,7 @@
     var jText = area('Text', v.joinText, 3);
     var jBtn = pair('Button', v.joinButton);
     return [
-      h('section', { class: 'card' }, h('h2', {}, 'Top of the page'), kicker, headline, intro, b1.el, b2.el, video,
+      h('section', { class: 'card' }, h('h2', {}, 'Top of the page'), kicker, headline, intro, b1.el, b2.el, video, videoPhone,
         h('p', { class: 'muted small' }, 'The slideshow photos are changed under Photos. Leave a button label empty to hide that button.')),
       h('section', { class: 'card' }, h('h2', {}, 'Scrolling words'), ticker),
       h('section', { class: 'card' }, h('h2', {}, 'Upcoming event'),
@@ -886,7 +888,7 @@
       h('section', { class: 'card' }, h('h2', {}, 'Closing section'),
         h('p', { class: 'muted' }, 'Shown at the bottom of every page of the site.'), jTitle, jText, jBtn.el,
         actions('home', function () {
-          return { kicker: kicker.input.value, headline: headline.input.value, intro: intro.input.value, video: video.input.value,
+          return { kicker: kicker.input.value, headline: headline.input.value, intro: intro.input.value, video: video.input.value, videoPhone: videoPhone.input.value,
             button1: b1.read(), button2: b2.read(), ticker: ticker.read(),
             levelsEyebrow: lEye.input.value, levelsTitle: lTitle.input.value, levelsIntro: lIntro.read(), levels: levels.read(),
             joinTitle: jTitle.input.value, joinText: jText.input.value, joinButton: jBtn.read() };

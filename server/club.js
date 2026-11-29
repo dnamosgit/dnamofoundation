@@ -15,6 +15,7 @@ const HOME = {
   headline: 'Dnamo Football Club',
   intro: "We believe that soccer is more than just a game. It's a way of life.",
   video: '',
+  videoPhone: '',
   button1: { label: 'Explore programs', href: 'programs.html' },
   button2: { label: 'Camps', href: 'camps.html' },
   ticker: CLUB_PAGES.filter((p) => p.group === 'programs' && !p.index).map((p) => p.label),
@@ -100,6 +101,8 @@ const CLEAN = {
       headline: text(v.headline, 80, 'The headline'),
       intro: text(v.intro, 300, 'The text under the headline', false),
       video: video(v.video),
+      // A separate video for phones. It needs the main video too, which tablets and computers use.
+      videoPhone: v.video ? video(v.videoPhone) : '',
       button1: button(v.button1, 'The first button'),
       button2: button(v.button2, 'The second button'),
       ticker: list(v.ticker, 12, 'Scrolling words').map((w) => text(w, 40, 'A scrolling word', false)).filter(Boolean),

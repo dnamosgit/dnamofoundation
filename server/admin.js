@@ -13,9 +13,10 @@ import {
   FREQUENCIES, LAYOUTS, approvePopup, createPopup, deletePopup, getPopupById, listPopups, pendingPopups, rejectPopup, updatePopup,
 } from './popups.js';
 import { CATEGORIES, anonymous, audit, auditCsv, auditEntry, auditStats, listAudit, verifyAudit } from './audit.js';
-import { ROLES, can, permissionsFor, roleLabel } from './roles.js';
+import { MATRIX, ROLES, can, permissionsFor, roleLabel } from './roles.js';
 import { RANGES, report } from './analytics.js';
 import { homeReport } from './overview.js';
+import { socialStatus } from './social.js';
 import { checkCode, useRecoveryCode } from './totp.js';
 
 const FILES = { '/admin.css': '/_adm/admin.css', '/admin.js': '/_adm/admin.js' };
@@ -81,7 +82,7 @@ export async function handleAdmin(context, base, sub) {
     if (!userCount) return json({ view: 'setup', minPassword: MIN_PASSWORD });
     if (!user) return json({ view: 'login' });
     const sites = (await env.DB.prepare(`SELECT ${SITE_COLUMNS} FROM sites ORDER BY id`).all()).results;
-    return json({ view: 'app', user, sites, can: permissionsFor(user.role), roles: ROLES });
+    return json({ view: 'app', user, sites, can: permissionsFor(user.role), roles: ROLES, matrix: MATRIX });
   }
 
   // First-time setup: creates the owner account. Works only while there are no accounts.
@@ -211,8 +212,28 @@ export async function handleAdmin(context, base, sub) {
         const entry = await auditEntry(env, Number(one[1]));
         return entry ? json({ entry }) : fail(404, 'That entry does not exist.');
       }
+      // Put a page section back as it was before a change
+      const back = sub.match(/^\/api\/audit\/(\d+)\/restore$/);
+      if (back && method === 'POST') {
+        const entry = await auditEntry(env, Number(back[1]));
+        const d = entry && entry.detail;
+        if (!entry || !['content.update', 'content.reset'].includes(entry.action) || !entry.siteId || !d || d.before === undefined) return fail(400, 'That change cannot be undone from here.');
+        if (d.before && d.before.truncated) return fail(400, 'That version was too large to keep.');
+        const s = await env.DB.prepare('SELECT id, name, template FROM sites WHERE id = ?').bind(entry.siteId).first();
+        if (!s) return fail(404, 'That site no longer exists.');
+        const tpl = templateFor(s.template);
+        if (!tpl.KEYS.includes(entry.target)) return fail(400, 'That section no longer exists.');
+        const current = (await savedContent(env, s.id, tpl))[entry.target] ?? tpl.DEFAULTS[entry.target];
+        const isOriginal = JSON.stringify(d.before) === JSON.stringify(tpl.DEFAULTS[entry.target]);
+        const value = await saveContent(env, s.id, entry.target, isOriginal ? null : d.before, user.id, tpl);
+        await audit(env, user, ip, { action: 'content.restore', category: 'Update', siteId: s.id, target: entry.target,
+          summary: 'Restored the earlier version of ' + entry.target + ' on ' + s.name + ' (change #' + entry.id + ')', before: current, after: value });
+        return json({ ok: true });
+      }
       return fail(404, 'Not found.');
     }
+    // What the signed-in person changed lately (everyone can see their own)
+    if (route === 'GET /activity') return json({ entries: await listAudit(env, { actor: user.id, limit: 8 }) });
     if (route === 'GET /analytics') {
       if (!can(user.role, 'analytics.view')) return fail(403, 'Only the owner and admins can see analytics.');
       const asked = Number(url.searchParams.get('days'));
@@ -242,6 +263,8 @@ export async function handleAdmin(context, base, sub) {
     const tpl = templateFor(site.template);
     if (!full && m[2] === 'content') return fail(400, 'This site is hosted elsewhere, so only its pop-ups are managed here.');
     const popup = full || !body.popup || typeof body.popup !== 'object' ? body.popup : { ...body.popup, pages: 'all' };
+
+    if (method === 'GET' && m[2] === 'instagram' && !m[3]) return json(await socialStatus(env, { ...site }, tpl));
 
     // Everything the editing screens need: current values, which are customised, and the photo slots
     if (method === 'GET' && m[2] === 'content' && !m[3]) {

@@ -107,19 +107,20 @@
   /* ---------- The app ---------- */
 
   var SECTIONS = [
-    { id: 'overview', label: 'Overview' },
-    { id: 'analytics', label: 'Analytics', group: 'Insights', perm: 'analytics.view', full: true },
-    { id: 'pages', label: 'Page content', full: true, group: 'Website', perm: 'content.edit' },
-    { id: 'coaches', label: 'Coaches', club: true, group: 'Website', perm: 'content.edit' },
-    { id: 'photos', label: 'Photos', full: true, group: 'Website', perm: 'content.photos' },
-    { id: 'chrome', label: 'Header & footer', full: true, group: 'Website', perm: 'content.edit' },
-    { id: 'identity', label: 'Site settings', full: true, group: 'Website', perm: 'content.edit' },
-    { id: 'popups', label: 'Pop-ups', group: 'Announcements' },
-    { id: 'approvals', label: 'Approvals', group: 'Announcements', perm: 'popup.publish' },
-    { id: 'sites', label: 'Sites', perm: 'sites.manage', group: 'Manage' },
-    { id: 'admins', label: 'People', perm: 'users.manage', group: 'Manage' },
-    { id: 'audit', label: 'Audit log', perm: 'audit.view', group: 'Manage' },
-    { id: 'account', label: 'My account', group: 'Manage' }
+    { id: 'overview', label: 'Home', group: 'Workspace' },
+    { id: 'analytics', label: 'Analytics', group: 'Workspace', perm: 'analytics.view', full: true },
+    { id: 'pages', label: 'Page content', full: true, group: 'Workspace', perm: 'content.edit' },
+    { id: 'coaches', label: 'Coaches', club: true, group: 'Workspace', perm: 'content.edit' },
+    { id: 'photos', label: 'Photos and banners', full: true, group: 'Workspace', perm: 'content.photos' },
+    { id: 'popups', label: 'Pop-ups', group: 'Workspace' },
+    { id: 'social', label: 'Social media', group: 'Workspace' },
+    { id: 'approvals', label: 'Approvals', group: 'Workspace', perm: 'popup.publish' },
+    { id: 'chrome', label: 'Header & footer', full: true, group: 'Workspace', perm: 'content.edit' },
+    { id: 'identity', label: 'Site settings', full: true, group: 'Workspace', perm: 'content.edit' },
+    { id: 'admins', label: 'Users and roles', perm: 'users.manage', group: 'Administration' },
+    { id: 'audit', label: 'Audit log', perm: 'audit.view', group: 'Administration' },
+    { id: 'sites', label: 'Sites and domains', perm: 'sites.manage', group: 'Administration' },
+    { id: 'account', label: 'My account', group: 'Administration' }
   ];
   /* A site hosted here can be edited in full; one hosted elsewhere has pop-ups only. What each person sees follows their role (the server checks it again on every request). */
   var isFull = function () { return site.kind === 'full'; };
@@ -146,6 +147,7 @@
 
   function viewApp(state) {
     session = state;
+    if (/^#audit=\d+$/.test(location.hash) && state.can && state.can['audit.view']) section = 'audit';
     var saved = null;
     try { saved = localStorage.getItem('dnamoAdminSite'); } catch (e) {}
     site = state.sites.filter(function (s) { return String(s.id) === saved; })[0] || state.sites[0];
@@ -216,7 +218,7 @@
       else b.removeAttribute('aria-current');
     });
     if (!data) return;
-    ({ overview: overview, identity: identity, chrome: chrome, photos: photos, pages: pages, coaches: coaches, popups: popups, approvals: approvals, analytics: analytics, sites: sites, admins: admins, audit: auditLog, account: account }[id] || overview)();
+    ({ overview: overview, identity: identity, chrome: chrome, photos: photos, pages: pages, coaches: coaches, popups: popups, approvals: approvals, social: social, analytics: analytics, sites: sites, admins: admins, audit: auditLog, account: account }[id] || overview)();
     mainEl.scrollTop = 0;
     window.scrollTo(0, 0);
   }
@@ -1237,6 +1239,63 @@
     }).catch(function (err) { paint(h('h1', {}, 'Analytics'), h('p', { class: 'msg' }, err.message)); });
   }
 
+  /* ---------- Social media ---------- */
+
+  function social() {
+    paint(h('h1', {}, 'Social media'), h('p', { class: 'lead' }, 'Loading...'));
+    var siteId = site.id;
+    Promise.all([api('GET', '/sites/' + siteId + '/instagram'), api('GET', '/sites/' + siteId + '/popups'), api('GET', '/activity')]).then(function (res) {
+      if (section !== 'social') return;
+      var ig = res[0], pops = res[1], mine = res[2].entries;
+      var idx = ['owner', 'admin', 'user', 'social'].indexOf(session.user.role);
+      var can_ = (session.matrix || []).filter(function (m) { return m.cells[idx] === 'yes' || m.cells[idx] === 'draft' || m.cells[idx] === 'limited'; }).map(function (m) {
+        return m.label + (m.cells[idx] === 'draft' ? ' (an admin approves it first)' : m.cells[idx] === 'limited' ? ' (Users and Social media only)' : '');
+      });
+      var status = statusLine();
+      var gallery = null;
+      if (ig.gallery) {
+        var thumbs = ig.sample.length ? h('div', { class: 'thumbs' }, ig.sample.map(function (p) { return h('a', { href: p.href, target: '_blank', rel: 'noopener' }, h('img', { src: p.img, alt: '', loading: 'lazy' })); })) : null;
+        gallery = h('section', { class: 'card' },
+          h('div', { class: 'pop-head' }, h('h2', {}, 'Instagram gallery'), h('span', { class: 'chip ' + (ig.connected ? 'live' : 'wait') }, ig.connected ? 'Connected' : 'Not connected')),
+          h('p', { class: 'muted' }, ig.connected
+            ? 'Showing the latest ' + ig.count + ' post' + (ig.count === 1 ? '' : 's') + ' through ' + ig.method + '. Last checked ' + (ig.checkedAt ? ago(ig.checkedAt) : 'never') + '. New posts appear on the site within half an hour.'
+            : 'No posts have been fetched yet. Check the connection, or ask an admin to connect the account.'),
+          ig.source !== 'instagram' ? h('p', { class: 'muted small' }, 'The gallery on the site currently shows photos uploaded here, not Instagram. ' + (can('content.edit') ? 'Switch it under Page content, About.' : 'Ask an admin if it should show Instagram.')) : null,
+          thumbs,
+          h('div', { class: 'actions' }, h('button', { class: 'btn ghost small', type: 'button', onclick: function () {
+            status.className = 'status'; status.textContent = 'Checking...';
+            api('POST', '/sites/' + siteId + '/instagram', { feed: ig.feed || '' }).then(function (r) {
+              if (r.error) { status.className = 'status bad'; status.textContent = r.error; }
+              else { status.className = 'status ok'; status.textContent = r.connected ? 'Connected. Found ' + r.count + ' posts.' : 'Not connected yet.'; social(); }
+            }, bad(status));
+          } }, 'Check connection'), status));
+      }
+      var popRows = pops.popups.slice(0, 6).map(function (p) {
+        var st = popupState(p);
+        return h('div', { class: 'person' }, h('div', { class: 'person-body' }, h('strong', {}, p.approved ? p.title : (p.draft || p).title), h('span', { class: 'muted small' }, p.pending ? 'Waiting for approval' : st.label)),
+          h('button', { class: 'btn ghost small', type: 'button', onclick: function () { go('popups'); } }, 'Edit'));
+      });
+      paint(
+        h('div', { class: 'page-head' }, h('div', {},
+          h('h1', {}, 'Social media'),
+          h('p', { class: 'lead' }, 'Keep the Instagram gallery and the announcements on the site fresh.')),
+          h('div', { class: 'stack', style: 'margin-top:0' }, jump('Upload photos', 'photos'),
+            h('button', { class: 'btn', type: 'button', onclick: function () { go('popups'); } }, 'New pop-up'))),
+        gallery,
+        h('section', { class: 'card' },
+          h('h2', {}, 'Pop-ups and announcements'),
+          h('p', { class: 'muted small' }, 'Up to 5 can run together and rotate every 5 seconds.'),
+          popRows.length ? h('div', { class: 'people' }, popRows) : h('p', { class: 'muted' }, 'No pop-ups yet.')),
+        h('div', { class: 'cards' },
+          h('section', { class: 'card' }, h('h2', {}, 'What you can do'), h('ul', { class: 'roles-help' }, can_.map(function (t) { return h('li', {}, t); }))),
+          h('section', { class: 'card' }, h('h2', {}, 'Your recent changes'),
+            mine.length ? h('div', { class: 'feed' }, mine.map(function (e) {
+              return h('div', { class: 'feed-row' }, h('div', { class: 'feed-body' }, h('span', {}, e.summary || e.action), h('span', { class: 'muted small' }, ago(e.at))));
+            })) : h('p', { class: 'muted' }, 'Nothing yet.'),
+            h('p', { class: 'muted small' }, 'Everything you change is recorded so the team can see who did what.'))));
+    }).catch(function (err) { paint(h('h1', {}, 'Social media'), h('p', { class: 'msg' }, err.message)); });
+  }
+
   /* ---------- Approvals (owner and admins) ---------- */
 
   function approvals() {
@@ -1558,17 +1617,17 @@
     return sel;
   }
 
+  var ACCESS = { owner: 'Everything', admin: 'Everything except managing admins', user: 'Pages, photos, coaches; pop-up drafts', social: 'Photos; pop-up drafts' };
+  var CELL = { yes: 'Yes', no: '\u2013', draft: 'Drafts only', limited: 'Lower roles only' };
+
   function adminList() {
     var status = statusLine();
+    var seats = people.users.length + people.invites.filter(function (i) { return i.kind === 'invite'; }).length;
     var rows = people.users.map(function (u) {
       var me = u.id === session.user.id;
-      return h('div', { class: 'person' },
-        h('div', { class: 'person-body' },
-          h('strong', {}, u.name + (me ? ' (you)' : '')),
-          h('span', { class: 'muted small' }, u.email)),
-        h('span', { class: 'chip' + (u.role === 'owner' ? ' live' : '') }, roleName(u.role)),
-        u.twoStep ? h('span', { class: 'chip live', title: 'Two-step sign-in is on' }, '2-step on') : null,
-        !u.manageable ? null : h('div', { class: 'stack' },
+      var actions = u.role === 'owner' ? h('span', { class: 'muted small' }, 'Protected: cannot be removed or changed')
+        : !u.manageable ? h('span', { class: 'muted small' }, me ? 'This is you' : 'Managed by the owner')
+        : h('div', { class: 'stack' },
           roleSelect(u, status),
           u.twoStep ? h('button', { class: 'btn ghost small', type: 'button', onclick: function () {
             if (!window.confirm('Turn off two-step sign-in for ' + u.name + '? Use this when they lost their phone. They are signed out and can set it up again.')) return;
@@ -1580,19 +1639,30 @@
               freshLink = { text: 'Send this link to ' + u.name + '. It works once, for 24 hours.', link: joinLink(res.token) };
               admins();
             }, bad(status));
-          } }, 'Password link'),
+          } }, 'Reset password'),
           h('button', { class: 'btn ghost small', type: 'button', onclick: function () {
             if (!window.confirm('Remove ' + u.name + '? They are signed out at once and can no longer sign in.')) return;
             api('DELETE', '/users/' + u.id, {}).then(admins, bad(status));
-          } }, 'Remove')));
+          } }, 'Remove'));
+      return h('div', { class: 'urow' },
+        h('div', { class: 'ucell name' }, h('span', { class: 'avatar' }, initials(u.name)),
+          h('div', { class: 'person-body' }, h('strong', {}, u.name + (me ? ' (you)' : '')), h('span', { class: 'muted small' }, u.email))),
+        h('div', { class: 'ucell', 'data-label': 'Role' }, h('span', { class: 'role role-' + u.role }, roleName(u.role))),
+        h('div', { class: 'ucell muted small', 'data-label': 'Access to' }, ACCESS[u.role] || ''),
+        h('div', { class: 'ucell small', 'data-label': 'Last active' }, u.lastActive ? ago(u.lastActive) : 'Not yet'),
+        h('div', { class: 'ucell', 'data-label': 'Two-step' }, h('span', { class: 'chip' + (u.twoStep ? ' live' : '') }, u.twoStep ? 'On' : 'Off')),
+        h('div', { class: 'ucell', 'data-label': 'Actions' }, actions));
     });
     var waiting = people.invites.map(function (i) {
-      return h('div', { class: 'person' },
-        h('div', { class: 'person-body' },
-          h('strong', {}, i.email),
-          h('span', { class: 'muted small' }, (i.kind === 'invite' ? 'Invitation as ' + roleName(i.role) : 'Password link') + ', works until ' + niceDate(i.expiresAt))),
-        h('span', { class: 'chip wait' }, 'Waiting'),
-        !i.manageable ? null : h('div', { class: 'stack' }, h('button', { class: 'btn ghost small', type: 'button', onclick: function () {
+      return h('div', { class: 'urow' },
+        h('div', { class: 'ucell name' }, h('span', { class: 'avatar' }, '+'),
+          h('div', { class: 'person-body' }, h('strong', {}, i.email),
+            h('span', { class: 'muted small' }, (i.kind === 'invite' ? 'Invitation' : 'Password link') + ', works until ' + niceDate(i.expiresAt)))),
+        h('div', { class: 'ucell', 'data-label': 'Role' }, i.kind === 'invite' ? h('span', { class: 'role role-' + i.role }, roleName(i.role)) : ''),
+        h('div', { class: 'ucell muted small', 'data-label': 'Access to' }, ''),
+        h('div', { class: 'ucell small', 'data-label': 'Last active' }, ''),
+        h('div', { class: 'ucell', 'data-label': 'Two-step' }, h('span', { class: 'chip wait' }, 'Waiting')),
+        h('div', { class: 'ucell', 'data-label': 'Actions' }, !i.manageable ? null : h('button', { class: 'btn ghost small', type: 'button', onclick: function () {
           api('DELETE', '/invites/' + i.id, {}).then(admins, bad(status));
         } }, 'Cancel link')));
     });
@@ -1601,50 +1671,70 @@
     var roleBox = h('select', { 'aria-label': 'Role' }, (people.assignable || []).map(function (r) { return h('option', { value: r.id }, r.label); }));
     var inviteStatus = statusLine();
     var link = freshLink;
+    var inviteCard = h('section', { class: 'card' },
+      h('h2', {}, 'Invite someone'),
+      h('p', { class: 'muted' }, 'You get a one-time link to send them. They open it, choose their own name and password, and are in. You never see their password.'),
+      h('div', { class: 'two' }, email, h('label', { class: 'field' }, h('span', {}, 'Role'), roleBox)),
+      h('div', { class: 'actions' },
+        h('button', { class: 'btn', type: 'button', onclick: function () {
+          inviteStatus.className = 'status'; inviteStatus.textContent = 'Making the link...';
+          api('POST', '/users/invite', { email: email.input.value, role: roleBox.value }).then(function (res) {
+            freshLink = { text: 'Send this link to ' + res.email + '. It works once, for 7 days.', link: joinLink(res.token) };
+            admins();
+          }, bad(inviteStatus));
+        } }, 'Make invitation link'), inviteStatus));
+
+    var matrix = (session.matrix || []).map(function (m) {
+      return h('div', { class: 'mrow' }, h('span', { class: 'mlabel' }, m.label), m.cells.map(function (c, i) {
+        return h('span', { class: 'mcell ' + c, 'data-label': ['Owner', 'Admin', 'User', 'Social media'][i] }, CELL[c]);
+      }));
+    });
+    var RULES = [
+      'The owner cannot be removed or demoted, and there is only one owner. The database itself refuses it.',
+      'Admins can manage Users and Social media accounts. Only the owner manages admins.',
+      'Pop-ups from Users and Social media accounts go live only after an owner or admin approves them.',
+      'Every sign-in, change, invitation and role change is written to the audit log, which no one can edit or delete.',
+      'Owners and admins are encouraged to use two-step sign-in; a lost phone is fixed by resetting it here.',
+      'Every request is checked on the server. Hiding a menu item is never the only protection.'
+    ];
     paint(
-      h('h1', {}, 'People'),
-      h('p', { class: 'lead' }, 'Everyone who can sign in here, and what each person can do. ' + (session.user.role === 'owner'
-        ? 'You can manage admins, users and social media accounts.' : 'You can manage users and social media accounts. Admins and the owner are managed by the owner.')),
-      h('section', { class: 'card' },
-        h('h2', {}, 'What each role can do'),
-        h('ul', { class: 'roles-help' },
-          h('li', {}, h('b', {}, 'Owner'), ' and ', h('b', {}, 'Admin'), ': everything, including technical settings, approving pop-ups, the audit log and who has access.'),
-          h('li', {}, h('b', {}, 'User'), ': edits page text, photos and coaches. Pop-ups they make wait for an admin to approve.'),
-          h('li', {}, h('b', {}, 'Social media'), ': changes photos and drafts pop-ups. Pop-ups wait for approval; page text is read-only.'))),
+      h('div', { class: 'page-head' }, h('div', {},
+        h('h1', {}, 'Users and roles'),
+        h('p', { class: 'lead' }, 'Decide who can sign in and what each person can change. Every change here is recorded in the audit log.')),
+        h('button', { class: 'btn', type: 'button', onclick: function () { inviteCard.scrollIntoView({ block: 'center' }); email.input.focus(); } }, 'Invite user')),
       link ? h('section', { class: 'card note' },
         h('h2', {}, 'Link ready'),
         h('p', {}, link.text),
         copyBox(link.link, 3),
         h('p', { class: 'muted small' }, 'It is shown only now. Send it privately (a text or email to that person); anyone who has it can use it.')) : null,
       h('section', { class: 'card' },
-        h('h2', {}, 'Who has access'),
-        h('div', { class: 'people' }, rows, waiting), status),
+        h('div', { class: 'pop-head' }, h('h2', {}, 'People'), h('span', { class: 'muted small' }, seats + ' of ' + people.max + ' seats used')),
+        h('div', { class: 'utable' },
+          h('div', { class: 'urow head' }, h('span', {}, 'Name'), h('span', {}, 'Role'), h('span', {}, 'Access to'), h('span', {}, 'Last active'), h('span', {}, 'Two-step'), h('span', {}, 'Actions')),
+          rows, waiting), status),
+      inviteCard,
       h('section', { class: 'card' },
-        h('h2', {}, 'Invite someone'),
-        h('p', { class: 'muted' }, 'You get a one-time link to send them. They open it, choose their own name and password, and are in. You never see their password.'),
-        h('div', { class: 'two' }, email, h('label', { class: 'field' }, h('span', {}, 'Role'), roleBox)),
-        h('div', { class: 'actions' },
-          h('button', { class: 'btn', type: 'button', onclick: function () {
-            inviteStatus.className = 'status'; inviteStatus.textContent = 'Making the link...';
-            api('POST', '/users/invite', { email: email.input.value, role: roleBox.value }).then(function (res) {
-              freshLink = { text: 'Send this link to ' + res.email + '. It works once, for 7 days.', link: joinLink(res.token) };
-              admins();
-            }, bad(inviteStatus));
-          } }, 'Make invitation link'), inviteStatus)));
+        h('h2', {}, 'What each role can do'),
+        h('div', { class: 'matrix' },
+          h('div', { class: 'mrow head' }, h('span', {}, 'Capability'), h('span', {}, 'Owner'), h('span', {}, 'Admin'), h('span', {}, 'User'), h('span', {}, 'Social media')),
+          matrix)),
+      h('section', { class: 'card' }, h('h2', {}, 'Rules the server enforces'),
+        h('ul', { class: 'roles-help' }, RULES.map(function (r) { return h('li', {}, r); }))));
     freshLink = null;
   }
 
   /* ---------- Audit log (owner and admins) ---------- */
 
   var auditState = { category: '', actor: '', q: '' };
+  var RESTORABLE = { 'content.update': 1, 'content.reset': 1 };
 
   function auditLog() {
     paint(h('h1', {}, 'Audit log'), h('p', { class: 'lead' }, 'Loading...'));
-    var list = h('div', { class: 'people' });
+    var list = h('div', { class: 'atable' });
     var more = h('button', { class: 'btn ghost small', type: 'button' }, 'Show older');
     var detail = h('section', { class: 'card', hidden: true });
-    var chain = statusLine();
-    var counts = h('p', { class: 'muted' });
+    var chain = h('p', { class: 'integrity' }, 'Checking the log...');
+    var note = statusLine();
     var last = 0;
     var query = function (before) {
       var q = ['limit=50'];
@@ -1656,19 +1746,24 @@
     };
     var cat = h('select', { 'aria-label': 'Type' });
     var who = h('select', { 'aria-label': 'Person' });
-    var search = h('input', { type: 'search', placeholder: 'Search', 'aria-label': 'Search', value: auditState.q });
+    var search = h('input', { type: 'search', placeholder: 'Search what happened', 'aria-label': 'Search', value: auditState.q });
+    var verify = function () {
+      chain.className = 'integrity'; chain.textContent = 'Checking the log...';
+      api('GET', '/audit/verify').then(function (v) {
+        if (v.ok) { chain.className = 'integrity ok'; chain.textContent = 'Log integrity verified. ' + fmt(v.checked) + ' entries checked, none altered or missing.'; }
+        else { chain.className = 'integrity bad'; chain.textContent = 'Entry ' + v.brokenAt + ' does not match. The log has been altered.'; }
+      }, function (err) { chain.className = 'integrity bad'; chain.textContent = err.message; });
+    };
     var draw = function (rows, append) {
       if (!append) list.textContent = '';
       rows.forEach(function (e) {
-        var row = h('div', { class: 'person audit-row' },
-          h('div', { class: 'person-body' },
-            h('strong', {}, e.summary || e.action),
-            h('span', { class: 'muted small' }, (e.actorName || e.actorEmail || 'Someone') + (e.actorRole ? ' (' + roleName(e.actorRole) + ')' : '') + ' · ' + niceDate(e.at))),
-          h('span', { class: 'chip' + (e.category === 'Failed sign-in' || e.category === 'Delete' ? ' bad' : e.category === 'Permission' || e.category === 'Technical' ? ' wait' : '') }, e.category),
-          h('div', { class: 'stack' }, h('button', { class: 'btn ghost small', type: 'button', onclick: function () {
-            api('GET', '/audit/' + e.id).then(function (r) { showDetail(r.entry); }, bad(chain));
-          } }, 'Details')));
-        list.appendChild(row);
+        list.appendChild(h('button', { class: 'arow', type: 'button', onclick: function () {
+          api('GET', '/audit/' + e.id).then(function (r) { showDetail(r.entry); }, bad(note));
+        } },
+          h('span', { class: 'when small' }, niceDate(e.at)),
+          h('span', {}, h('span', { class: 'chip' + (e.category === 'Failed sign-in' || e.category === 'Delete' ? ' bad' : e.category === 'Permission' || e.category === 'Technical' ? ' wait' : '') }, e.category)),
+          h('span', { class: 'abody' }, h('strong', {}, e.summary || e.action),
+            h('span', { class: 'muted small' }, 'Entry ' + fmt(e.id) + ' \u00b7 ' + (e.actorName || e.actorEmail || 'Someone') + (e.actorRole ? ' (' + roleName(e.actorRole) + ')' : '')))));
         last = e.id;
       });
       if (!append && !rows.length) list.appendChild(h('p', { class: 'muted' }, 'Nothing matches.'));
@@ -1677,52 +1772,68 @@
     var showDetail = function (e) {
       var d = e.detail || {};
       var dump = function (v) { return v === undefined || v === null ? 'Nothing recorded.' : JSON.stringify(v, null, 2); };
+      var canRestore = RESTORABLE[e.action] && d.before !== undefined && !(d.before && d.before.truncated) && can('content.edit');
+      var st = statusLine();
       detail.hidden = false;
       detail.textContent = '';
       add(detail, [
-        h('h2', {}, e.summary || e.action),
-        h('p', { class: 'muted small' }, e.actorEmail + ' · ' + niceDate(e.at) + ' · ' + e.action + (e.ip ? ' · from ' + e.ip : '')),
-        d.before !== undefined ? [h('h3', {}, 'Before'), h('pre', { class: 'diff' }, dump(d.before))] : null,
-        d.after !== undefined ? [h('h3', {}, 'After'), h('pre', { class: 'diff' }, dump(d.after))] : null,
-        d.before === undefined && d.after === undefined ? h('p', { class: 'muted' }, 'No before and after values were needed for this entry.') : null,
-        h('div', { class: 'actions' }, h('button', { class: 'btn ghost small', type: 'button', onclick: function () { detail.hidden = true; } }, 'Close'))]);
+        h('div', { class: 'pop-head' }, h('span', { class: 'chip' }, e.category), h('span', { class: 'muted small' }, 'Entry ' + fmt(e.id) + ' \u00b7 ' + niceDate(e.at))),
+        h('h2', { style: 'margin-top:8px' }, e.summary || e.action),
+        h('p', { class: 'muted small' }, e.actorEmail + ' \u00b7 ' + e.action + (e.ip ? ' \u00b7 from ' + e.ip : '')),
+        d.before !== undefined || d.after !== undefined ? [h('h3', {}, 'What changed'),
+          h('div', { class: 'two' }, h('div', {}, h('p', { class: 'muted small' }, 'Before'), h('pre', { class: 'diff' }, dump(d.before))),
+            h('div', {}, h('p', { class: 'muted small' }, 'After'), h('pre', { class: 'diff' }, dump(d.after))))]
+          : h('p', { class: 'muted' }, 'No before and after values were needed for this entry.'),
+        h('div', { class: 'actions' },
+          canRestore ? h('button', { class: 'btn small', type: 'button', onclick: function () {
+            if (!window.confirm('Put this section back to how it was before this change? The change you undo stays in the log.')) return;
+            st.className = 'status'; st.textContent = 'Restoring...';
+            api('POST', '/audit/' + e.id + '/restore', {}).then(function () { st.className = 'status ok'; st.textContent = 'Restored. It is live on the site now.'; reload(); }, bad(st));
+          } }, 'Restore previous version') : null,
+          h('button', { class: 'btn ghost small', type: 'button', onclick: function () {
+            var url = location.origin + location.pathname + '#audit=' + e.id;
+            (navigator.clipboard ? navigator.clipboard.writeText(url) : Promise.reject()).then(function () { st.className = 'status ok'; st.textContent = 'Link copied.'; }, function () { st.className = 'status'; st.textContent = url; });
+          } }, 'Copy link'),
+          h('button', { class: 'btn ghost small', type: 'button', onclick: function () {
+            detail.hidden = true;
+            try { history.replaceState(null, '', location.pathname); } catch (err) { /* ignore */ }
+          } }, 'Close'), st)]);
       detail.scrollIntoView({ block: 'nearest' });
     };
     var reload = function () {
       auditState = { category: cat.value, actor: who.value, q: search.value.trim() };
-      query().then(function (r) { draw(r.entries, false); }, bad(chain));
+      query().then(function (r) { draw(r.entries, false); }, bad(note));
     };
     cat.addEventListener('change', reload);
     who.addEventListener('change', reload);
     search.addEventListener('change', reload);
-    more.addEventListener('click', function () { query(last).then(function (r) { draw(r.entries, true); }, bad(chain)); });
+    more.addEventListener('click', function () { query(last).then(function (r) { draw(r.entries, true); }, bad(note)); });
 
     query().then(function (r) {
       cat.appendChild(h('option', { value: '' }, 'All types'));
       r.categories.forEach(function (c) { cat.appendChild(h('option', { value: c, selected: c === auditState.category }, c)); });
       who.appendChild(h('option', { value: '' }, 'Everyone'));
       r.people.forEach(function (p) { who.appendChild(h('option', { value: String(p.id), selected: String(p.id) === auditState.actor }, p.name + ' (' + roleName(p.role) + ')')); });
-      counts.textContent = 'Last 24 hours: ' + r.stats.total + ' events'
-        + (r.stats.byCategory['Failed sign-in'] ? ', ' + r.stats.byCategory['Failed sign-in'] + ' failed sign-ins' : '') + '.';
+      var by = r.stats.byCategory;
+      var tile = function (label, value, bad_) { return h('section', { class: 'card kpi' }, h('p', { class: 'muted small' }, label), h('p', { class: 'kpi-n' + (bad_ && value ? ' red' : '') }, fmt(value))); };
       draw(r.entries, false);
       paint(
-        h('h1', {}, 'Audit log'),
-        h('p', { class: 'lead' }, 'A record of what each person did. Entries cannot be edited or deleted, and each one is chained to the one before it so any tampering shows.'),
-        h('section', { class: 'card' }, counts,
-          h('div', { class: 'actions' },
-            h('button', { class: 'btn ghost small', type: 'button', onclick: function () {
-              chain.className = 'status'; chain.textContent = 'Checking...';
-              api('GET', '/audit/verify').then(function (v) {
-                if (v.ok) { chain.className = 'status ok'; chain.textContent = 'Intact. ' + v.checked + ' entries checked.'; }
-                else { chain.className = 'status bad'; chain.textContent = 'Entry ' + v.brokenAt + ' does not match. The log has been altered.'; }
-              }, bad(chain));
-            } }, 'Check the log is intact'),
-            h('a', { class: 'btn ghost small', href: 'api/audit/export', download: 'dnamo-audit-log.csv' }, 'Download as a spreadsheet'), chain)),
+        h('div', { class: 'page-head' }, h('div', {},
+          h('h1', {}, 'Audit log'),
+          h('p', { class: 'lead' }, 'A permanent record of who did what and when. Entries cannot be edited or deleted by anyone.')),
+          h('a', { class: 'btn ghost', href: 'api/audit/export', download: 'dnamo-audit-log.csv' }, 'Export CSV')),
+        h('div', { class: 'cards kpis' }, tile('Events, last 24 hours', r.stats.total), tile('Sign-ins', by['Sign-in'] || 0),
+          tile('Failed sign-ins', by['Failed sign-in'] || 0, true), tile('Permission and technical changes', (by.Permission || 0) + (by.Technical || 0))),
+        chain,
         h('section', { class: 'card' },
           h('div', { class: 'two' }, h('label', { class: 'field' }, h('span', {}, 'Type'), cat), h('label', { class: 'field' }, h('span', {}, 'Person'), who)),
           h('label', { class: 'field' }, h('span', {}, 'Search'), search),
-          list, h('div', { class: 'actions' }, more)),
+          h('div', { class: 'arow head' }, h('span', {}, 'When'), h('span', {}, 'Action'), h('span', {}, 'What happened')),
+          list, h('div', { class: 'actions' }, more, note)),
         detail);
+      verify();
+      var m = location.hash.match(/^#audit=(\d+)$/);
+      if (m) api('GET', '/audit/' + m[1]).then(function (x) { showDetail(x.entry); }, function () {});
     }).catch(function (err) { paint(h('h1', {}, 'Audit log'), h('p', { class: 'msg' }, err.message)); });
   }
 

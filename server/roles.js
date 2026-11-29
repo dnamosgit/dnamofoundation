@@ -32,5 +32,17 @@ const MANAGES = { owner: ['admin', 'user', 'social'], admin: ['user', 'social'] 
 export const canManage = (actorRole, targetRole) => (MANAGES[actorRole] || []).includes(targetRole);
 export const assignable = (actorRole) => MANAGES[actorRole] || [];
 
+// The table on the People screen: what each role can do. Cells: yes, no, draft (needs approval) or limited.
+export const MATRIX = [
+  { label: 'Edit page text, menus and coach profiles', cells: ['yes', 'yes', 'yes', 'no'] },
+  { label: 'Change photos and banners', cells: ['yes', 'yes', 'yes', 'yes'] },
+  { label: 'Create and edit pop-ups', cells: ['yes', 'yes', 'draft', 'draft'] },
+  { label: 'Approve, switch on and delete pop-ups', cells: ['yes', 'yes', 'no', 'no'] },
+  { label: 'Refresh the Instagram gallery', cells: ['yes', 'yes', 'yes', 'yes'] },
+  { label: 'Add and change sites and technical settings', cells: ['yes', 'yes', 'no', 'no'] },
+  { label: 'See analytics and the audit log', cells: ['yes', 'yes', 'no', 'no'] },
+  { label: 'Invite and manage people', cells: ['yes', 'limited', 'no', 'no'] },
+];
+
 // Everything the admin screens need to know, for one role
 export const permissionsFor = (role) => Object.fromEntries(Object.keys(PERMISSIONS).map((p) => [p, can(role, p)]));

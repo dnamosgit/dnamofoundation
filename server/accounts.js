@@ -5,7 +5,7 @@ import {
 } from './auth.js';
 import { text } from './valid.js';
 import { audit } from './audit.js';
-import { assignable, can, canManage, roleLabel } from './roles.js';
+import { MATRIX, assignable, can, canManage, roleLabel } from './roles.js';
 import { checkCode, newRecoveryCodes, newSecret, otpauth } from './totp.js';
 
 export const MIN_PASSWORD = 12;
@@ -161,12 +161,12 @@ export async function accountRoutes(c) {
   const id = /^\d+$/.test(m[2] || '') ? Number(m[2]) : null;
 
   if (route === 'GET /users') {
-    const users = (await env.DB.prepare('SELECT id, email, name, role, created_at AS createdAt, totp_enabled AS twoStep FROM users ORDER BY id').all()).results
+    const users = (await env.DB.prepare('SELECT id, email, name, role, created_at AS createdAt, totp_enabled AS twoStep, (SELECT MAX(at) FROM audit_log WHERE actor_id = users.id) AS lastActive FROM users ORDER BY id').all()).results
       .map((u) => ({ ...u, manageable: u.id !== user.id && canManage(user.role, u.role) }));
     const invites = (await env.DB.prepare(
       'SELECT id, kind, email, role, expires_at AS expiresAt FROM invites WHERE expires_at > ? ORDER BY id').bind(now()).all()).results
       .map((i) => ({ ...i, manageable: canManage(user.role, i.kind === 'reset' ? 'user' : i.role) }));
-    return c.json({ users, invites, max: MAX_USERS, assignable: assignable(user.role).map((rid) => ({ id: rid, label: roleLabel(rid) })) });
+    return c.json({ users, invites, matrix: MATRIX, max: MAX_USERS, assignable: assignable(user.role).map((rid) => ({ id: rid, label: roleLabel(rid) })) });
   }
 
   if (route === 'POST /users/invite') {

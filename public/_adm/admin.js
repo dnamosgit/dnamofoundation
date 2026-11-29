@@ -96,17 +96,19 @@
 
   var SECTIONS = [
     { id: 'overview', label: 'Overview' },
-    { id: 'pages', label: 'Page content', full: true, group: 'Website' },
-    { id: 'coaches', label: 'Coaches', club: true, group: 'Website' },
-    { id: 'photos', label: 'Photos', full: true, group: 'Website' },
-    { id: 'chrome', label: 'Header & footer', full: true, group: 'Website' },
-    { id: 'identity', label: 'Site settings', full: true, group: 'Website' },
+    { id: 'pages', label: 'Page content', full: true, group: 'Website', perm: 'content.edit' },
+    { id: 'coaches', label: 'Coaches', club: true, group: 'Website', perm: 'content.edit' },
+    { id: 'photos', label: 'Photos', full: true, group: 'Website', perm: 'content.photos' },
+    { id: 'chrome', label: 'Header & footer', full: true, group: 'Website', perm: 'content.edit' },
+    { id: 'identity', label: 'Site settings', full: true, group: 'Website', perm: 'content.edit' },
     { id: 'popups', label: 'Pop-ups', group: 'Announcements' },
-    { id: 'sites', label: 'Sites', owner: true, group: 'Manage' },
-    { id: 'admins', label: 'Admins', owner: true, group: 'Manage' },
+    { id: 'approvals', label: 'Approvals', group: 'Announcements', perm: 'popup.publish' },
+    { id: 'sites', label: 'Sites', perm: 'sites.manage', group: 'Manage' },
+    { id: 'admins', label: 'People', perm: 'users.manage', group: 'Manage' },
+    { id: 'audit', label: 'Audit log', perm: 'audit.view', group: 'Manage' },
     { id: 'account', label: 'My account', group: 'Manage' }
   ];
-  /* A site hosted here can be edited in full; one hosted elsewhere has pop-ups only. Sites and Admins are for the owner. */
+  /* A site hosted here can be edited in full; one hosted elsewhere has pop-ups only. What each person sees follows their role (the server checks it again on every request). */
   var isFull = function () { return site.kind === 'full'; };
   /* The Dnamo Football Club site, reached at /fc/ until it has its own address */
   var isClub = function () { return isFull() && site.template === 'club'; };
@@ -116,7 +118,12 @@
     var host = String(s.hostnames || '').split(',')[0].trim();
     return host ? 'https://' + host + '/' : '';
   };
-  var allowed = function (s) { return (!s.full || isFull()) && (!s.club || isClub()) && (!s.owner || session.user.role === 'owner'); };
+  var allowed = function (s) { return (!s.full || isFull()) && (!s.club || isClub()) && (!s.perm || !!(session.can && session.can[s.perm])); };
+  var roleName = function (id) {
+    var r = ((session && session.roles) || []).filter(function (x) { return x.id === id; })[0];
+    return r ? r.label : id;
+  };
+  var can = function (perm) { return !!(session && session.can && session.can[perm]); };
 
   var session = null;   // { user, sites }
   var site = null;      // the site being edited
@@ -189,12 +196,13 @@
   function go(id) {
     if (!SECTIONS.some(function (s) { return s.id === id && allowed(s); })) id = 'overview';
     section = id;
+    popNotice = '';
     Array.prototype.forEach.call(document.querySelectorAll('.side button'), function (b) {
       if (b.getAttribute('data-section') === id) b.setAttribute('aria-current', 'page');
       else b.removeAttribute('aria-current');
     });
     if (!data) return;
-    ({ overview: overview, identity: identity, chrome: chrome, photos: photos, pages: pages, coaches: coaches, popups: popups, sites: sites, admins: admins, account: account }[id] || overview)();
+    ({ overview: overview, identity: identity, chrome: chrome, photos: photos, pages: pages, coaches: coaches, popups: popups, approvals: approvals, sites: sites, admins: admins, audit: auditLog, account: account }[id] || overview)();
     mainEl.scrollTop = 0;
     window.scrollTo(0, 0);
   }
@@ -255,17 +263,14 @@
   /* ---------- Overview ---------- */
 
   function overview() {
-    var role = session.user.role === 'owner' ? 'Owner' : 'Admin';
+    var role = roleName(session.user.role);
     var changed = data.customised.length;
     var edit = isFull() ? h('section', { class: 'card' },
       h('h2', {}, 'Edit the site'),
       h('p', { class: 'muted' }, changed ? changed + ' section' + (changed > 1 ? 's' : '') + ' customised so far.' : 'Nothing has been changed yet.'),
       h('div', { class: 'stack' },
-        h('button', { class: 'btn ghost small', type: 'button', onclick: function () { go('identity'); } }, 'Name and logo'),
-        h('button', { class: 'btn ghost small', type: 'button', onclick: function () { go('chrome'); } }, 'Header & footer'),
-        h('button', { class: 'btn ghost small', type: 'button', onclick: function () { go('photos'); } }, 'Photos'),
-        h('button', { class: 'btn ghost small', type: 'button', onclick: function () { go('pages'); } }, 'Page content'),
-        h('button', { class: 'btn ghost small', type: 'button', onclick: function () { go('popups'); } }, 'Pop-ups')))
+        jump('Name and logo', 'identity'), jump('Header & footer', 'chrome'), jump('Photos', 'photos'),
+        jump('Page content', 'pages'), jump('Pop-ups', 'popups')))
       : h('section', { class: 'card' },
         h('h2', {}, 'Pop-ups for this site'),
         h('p', { class: 'muted' }, 'This site is hosted elsewhere. Pop-ups you make here show on it once this line is on its pages:'),
@@ -283,8 +288,14 @@
           h('p', { class: 'muted' }, role),
           h('div', { class: 'stack' },
             h('button', { class: 'btn ghost small', type: 'button', onclick: function () { go('account'); } }, 'Change password'),
-            session.user.role === 'owner' ? h('button', { class: 'btn ghost small', type: 'button', onclick: function () { go('admins'); } }, 'Admins') : null,
-            session.user.role === 'owner' ? h('button', { class: 'btn ghost small', type: 'button', onclick: function () { go('sites'); } }, 'Sites') : null))));
+            jump('People', 'admins'), jump('Sites', 'sites'), jump('Audit log', 'audit')))));
+  }
+
+  /* A button to another screen, only when this role may open it */
+  function jump(label, id) {
+    var sec = SECTIONS.filter(function (x) { return x.id === id; })[0];
+    if (!sec || !allowed(sec)) return null;
+    return h('button', { class: 'btn ghost small', type: 'button', onclick: function () { go(id); } }, label);
   }
 
   /* ---------- Site settings: name and logo ---------- */
@@ -1077,6 +1088,36 @@
     }).catch(function (err) { paint(h('h1', {}, 'Pop-ups'), h('p', { class: 'msg' }, err.message)); });
   }
 
+  /* ---------- Approvals (owner and admins) ---------- */
+
+  function approvals() {
+    paint(h('h1', {}, 'Approvals'), h('p', { class: 'lead' }, 'Loading...'));
+    api('GET', '/approvals').then(function (d) {
+      var status = statusLine();
+      var rows = d.popups.map(function (p) {
+        var v = p.draft || p;
+        var decide = function (what) {
+          api('POST', '/sites/' + p.siteId + '/popups/' + p.id + '/' + what, {}).then(approvals, bad(status));
+        };
+        return h('div', { class: 'pop' },
+          v.image ? h('img', { class: 'pop-img', src: v.image, alt: '' }) : h('div', { class: 'pop-img none', 'aria-hidden': 'true' }, 'No photo'),
+          h('div', { class: 'pop-body' },
+            h('div', { class: 'pop-head' }, h('strong', {}, v.title), h('span', { class: 'chip wait' }, p.approved ? 'Changes to a live pop-up' : 'New pop-up')),
+            h('p', { class: 'muted small' }, p.siteName + ' · drafted by ' + (p.draftBy || 'someone') + ', ' + niceDate(p.draftAt)),
+            h('p', { class: 'muted small' }, v.enabled ? 'They want it turned on.' : 'They left it turned off.'),
+            h('div', { class: 'stack' },
+              h('button', { class: 'btn small', type: 'button', onclick: function () { decide('approve'); } }, 'Approve'),
+              h('button', { class: 'btn ghost small', type: 'button', onclick: function () { window.DnamoPopup.show(v, { preview: true }); } }, 'Preview'),
+              h('button', { class: 'btn ghost small', type: 'button', onclick: function () {
+                if (window.confirm('Reject this draft? ' + (p.approved ? 'The live pop-up stays as it is.' : 'The draft is deleted.'))) decide('reject');
+              } }, 'Reject'))));
+      });
+      paint(h('h1', {}, 'Approvals'),
+        h('p', { class: 'lead' }, 'Pop-ups that Users and Social media accounts have drafted. Nothing here is visible to visitors until you approve it.'),
+        rows.length ? h('div', { class: 'pops' }, rows) : h('section', { class: 'card' }, h('p', { class: 'muted' }, 'Nothing is waiting for approval.')), status);
+    }).catch(function (err) { paint(h('h1', {}, 'Approvals'), h('p', { class: 'msg' }, err.message)); });
+  }
+
   /* Where a pop-up stands right now: off, waiting for its start date, finished, or live */
   function popupState(p) {
     var t = Date.now() / 1000;
@@ -1112,31 +1153,36 @@
     return [where, freq, dates];
   }
 
+  var popNotice = '';
   function popupList() {
     var status = h('span', { class: 'status', role: 'status' });
     var fail = function (err) { status.className = 'status bad'; status.textContent = err.message; };
     var rows = pop.popups.map(function (p) {
       var st = popupState(p);
+      var wait = p.pending ? h('span', { class: 'chip wait' }, p.approved ? 'Changes waiting' : 'Waiting for approval') : null;
+      var eff = p.pending ? Object.assign({}, p.draft, { id: p.id }) : p;
       return h('div', { class: 'pop' },
         p.image ? h('img', { class: 'pop-img', src: p.image, alt: '' }) : h('div', { class: 'pop-img none', 'aria-hidden': 'true' }, 'No photo'),
         h('div', { class: 'pop-body' },
-          h('div', { class: 'pop-head' }, h('strong', {}, p.title), h('span', { class: 'chip ' + st.id }, st.label)),
-          h('p', { class: 'muted small' }, popupSummary(p).join(' · ')),
+          h('div', { class: 'pop-head' }, h('strong', {}, p.approved ? p.title : eff.title), p.approved ? h('span', { class: 'chip ' + st.id }, st.label) : null, wait),
+          h('p', { class: 'muted small' }, popupSummary(eff).join(' · ')),
+          p.pending ? h('p', { class: 'muted small' }, 'Drafted by ' + (p.draftBy || 'someone') + ', ' + niceDate(p.draftAt) + '. ' + (pop.canPublish ? 'Review it under Approvals.' : 'An admin will review it.')) : null,
           h('div', { class: 'stack' },
-            h('button', { class: 'btn small', type: 'button', onclick: function () { popupEdit(p); } }, 'Edit'),
-            h('button', { class: 'btn ghost small', type: 'button', onclick: function () { window.DnamoPopup.show(p, { preview: true }); } }, 'Preview'),
-            h('button', { class: 'btn ghost small', type: 'button', onclick: function () {
+            h('button', { class: 'btn small', type: 'button', onclick: function () { popupEdit(eff); } }, p.pending && pop.canPublish ? 'Edit draft' : 'Edit'),
+            h('button', { class: 'btn ghost small', type: 'button', onclick: function () { window.DnamoPopup.show(eff, { preview: true }); } }, 'Preview'),
+            pop.canPublish && !p.pending ? h('button', { class: 'btn ghost small', type: 'button', onclick: function () {
               var next = Object.assign({}, p, { enabled: !p.enabled });
               api('PUT', '/sites/' + site.id + '/popups/' + p.id, { popup: next }).then(popups, fail);
-            } }, p.enabled ? 'Turn off' : 'Turn on'),
-            h('button', { class: 'btn ghost small', type: 'button', onclick: function () {
-              if (!window.confirm('Delete the pop-up "' + p.title + '"? This cannot be undone.')) return;
+            } }, p.enabled ? 'Turn off' : 'Turn on') : null,
+            pop.canPublish || !p.approved ? h('button', { class: 'btn ghost small', type: 'button', onclick: function () {
+              if (!window.confirm((pop.canPublish ? 'Delete' : 'Withdraw') + ' the pop-up "' + eff.title + '"? This cannot be undone.')) return;
               api('DELETE', '/sites/' + site.id + '/popups/' + p.id, {}).then(popups, fail);
-            } }, 'Delete'))));
+            } }, pop.canPublish ? 'Delete' : 'Withdraw') : null)));
     });
     paint(
       h('h1', {}, 'Pop-ups'),
-      h('p', { class: 'lead' }, 'Small announcements that slide in at the bottom corner of a page, so visitors see what is coming without being interrupted. A visitor sees one at a time: the newest that is live. Use the wide shape for an upcoming event.'),
+      h('p', { class: 'lead' }, 'Small announcements that slide in at the bottom corner of a page, so visitors see what is coming without being interrupted. A visitor sees one at a time: the newest that is live. Use the wide shape for an upcoming event.' + (pop.canPublish ? '' : ' What you save here is sent to an admin, who approves it before it goes live.')),
+      popNotice ? h('p', { class: 'msg ok', role: 'status' }, popNotice) : null,
       h('div', { class: 'actions flat' },
         h('button', { class: 'btn', type: 'button', onclick: function () { popupEdit(null); } }, 'New pop-up'), status),
       rows.length ? h('div', { class: 'pops' }, rows)
@@ -1217,11 +1263,14 @@
       status.className = 'status'; status.textContent = 'Saving...';
       saveBtn.disabled = true;
       (isNew ? api('POST', '/sites/' + site.id + '/popups', { popup: read() })
-        : api('PUT', '/sites/' + site.id + '/popups/' + p.id, { popup: read() })).then(popups, function (err) {
+        : api('PUT', '/sites/' + site.id + '/popups/' + p.id, { popup: read() })).then(function () {
+        popNotice = pop.canPublish ? '' : 'Saved. It is waiting for an admin to approve it.';
+        popups();
+      }, function (err) {
         status.className = 'status bad'; status.textContent = err.message;
         saveBtn.disabled = false;
       });
-    } }, isNew ? 'Create pop-up' : 'Save changes');
+    } }, pop.canPublish ? (isNew ? 'Create pop-up' : 'Save changes') : 'Send for approval');
 
     paint(
       h('h1', {}, isNew ? 'New pop-up' : 'Edit pop-up'),
@@ -1251,7 +1300,7 @@
         h('h2', {}, 'When'),
         h('div', { class: 'two' }, start, end),
         h('p', { class: 'muted small' }, 'Times are in your own time zone.'),
-        h('label', { class: 'check switch' }, enabled, 'Turned on'),
+        h('label', { class: 'check switch' }, enabled, pop.canPublish ? 'Turned on' : 'Turn on once approved'),
         h('div', { class: 'actions' },
           saveBtn,
           h('button', { class: 'btn ghost', type: 'button', onclick: function () {
@@ -1335,7 +1384,7 @@
           } }, 'Add site'), addStatus)));
   }
 
-  /* ---------- Admins (owner) ---------- */
+  /* ---------- People: owner and admins ---------- */
 
   var people = null;      // { users, invites, max }
   var freshLink = null;   // { text, link }: a one-time link just made, shown until the screen is left
@@ -1343,11 +1392,21 @@
   var joinLink = function (token) { return location.origin + location.pathname + '#join=' + token; };
 
   function admins() {
-    paint(h('h1', {}, 'Admins'), h('p', { class: 'lead' }, 'Loading...'));
+    paint(h('h1', {}, 'People'), h('p', { class: 'lead' }, 'Loading...'));
     api('GET', '/users').then(function (d) {
       people = d;
       if (section === 'admins') adminList();
-    }).catch(function (err) { paint(h('h1', {}, 'Admins'), h('p', { class: 'msg' }, err.message)); });
+    }).catch(function (err) { paint(h('h1', {}, 'People'), h('p', { class: 'msg' }, err.message)); });
+  }
+
+  /* Change someone's role from a menu */
+  function roleSelect(u, status) {
+    var sel = h('select', { 'aria-label': 'Role of ' + u.name, onchange: function () {
+      var next = sel.value;
+      if (!window.confirm('Change ' + u.name + ' to ' + roleName(next) + '?')) { sel.value = u.role; return; }
+      api('PUT', '/users/' + u.id, { role: next }).then(admins, function (err) { sel.value = u.role; bad(status)(err); });
+    } }, (people.assignable || []).map(function (r) { return h('option', { value: r.id, selected: r.id === u.role }, r.label); }));
+    return sel;
   }
 
   function adminList() {
@@ -1358,8 +1417,9 @@
         h('div', { class: 'person-body' },
           h('strong', {}, u.name + (me ? ' (you)' : '')),
           h('span', { class: 'muted small' }, u.email)),
-        h('span', { class: 'chip' + (u.role === 'owner' ? ' live' : '') }, u.role === 'owner' ? 'Owner' : 'Admin'),
-        me || u.role === 'owner' ? null : h('div', { class: 'stack' },
+        h('span', { class: 'chip' + (u.role === 'owner' ? ' live' : '') }, roleName(u.role)),
+        !u.manageable ? null : h('div', { class: 'stack' },
+          roleSelect(u, status),
           h('button', { class: 'btn ghost small', type: 'button', onclick: function () {
             if (!window.confirm('Make a link that lets ' + u.name + ' choose a new password? Any earlier link stops working.')) return;
             api('POST', '/users/' + u.id + '/reset', {}).then(function (res) {
@@ -1376,19 +1436,27 @@
       return h('div', { class: 'person' },
         h('div', { class: 'person-body' },
           h('strong', {}, i.email),
-          h('span', { class: 'muted small' }, (i.kind === 'invite' ? 'Invitation' : 'Password link') + ', works until ' + niceDate(i.expiresAt))),
+          h('span', { class: 'muted small' }, (i.kind === 'invite' ? 'Invitation as ' + roleName(i.role) : 'Password link') + ', works until ' + niceDate(i.expiresAt))),
         h('span', { class: 'chip wait' }, 'Waiting'),
-        h('div', { class: 'stack' }, h('button', { class: 'btn ghost small', type: 'button', onclick: function () {
+        !i.manageable ? null : h('div', { class: 'stack' }, h('button', { class: 'btn ghost small', type: 'button', onclick: function () {
           api('DELETE', '/invites/' + i.id, {}).then(admins, bad(status));
         } }, 'Cancel link')));
     });
 
     var email = input('Their email', '', { type: 'email', autocomplete: 'off', placeholder: 'name@example.org' });
+    var roleBox = h('select', { 'aria-label': 'Role' }, (people.assignable || []).map(function (r) { return h('option', { value: r.id }, r.label); }));
     var inviteStatus = statusLine();
     var link = freshLink;
     paint(
-      h('h1', {}, 'Admins'),
-      h('p', { class: 'lead' }, 'People who can sign in here. Admins can edit sites and pop-ups; only you, the owner, can manage sites and admins.'),
+      h('h1', {}, 'People'),
+      h('p', { class: 'lead' }, 'Everyone who can sign in here, and what each person can do. ' + (session.user.role === 'owner'
+        ? 'You can manage admins, users and social media accounts.' : 'You can manage users and social media accounts. Admins and the owner are managed by the owner.')),
+      h('section', { class: 'card' },
+        h('h2', {}, 'What each role can do'),
+        h('ul', { class: 'roles-help' },
+          h('li', {}, h('b', {}, 'Owner'), ' and ', h('b', {}, 'Admin'), ': everything, including technical settings, approving pop-ups, the audit log and who has access.'),
+          h('li', {}, h('b', {}, 'User'), ': edits page text, photos and coaches. Pop-ups they make wait for an admin to approve.'),
+          h('li', {}, h('b', {}, 'Social media'), ': changes photos and drafts pop-ups. Pop-ups wait for approval; page text is read-only.'))),
       link ? h('section', { class: 'card note' },
         h('h2', {}, 'Link ready'),
         h('p', {}, link.text),
@@ -1398,18 +1466,110 @@
         h('h2', {}, 'Who has access'),
         h('div', { class: 'people' }, rows, waiting), status),
       h('section', { class: 'card' },
-        h('h2', {}, 'Invite an admin'),
+        h('h2', {}, 'Invite someone'),
         h('p', { class: 'muted' }, 'You get a one-time link to send them. They open it, choose their own name and password, and are in. You never see their password.'),
-        email,
+        h('div', { class: 'two' }, email, h('label', { class: 'field' }, h('span', {}, 'Role'), roleBox)),
         h('div', { class: 'actions' },
           h('button', { class: 'btn', type: 'button', onclick: function () {
             inviteStatus.className = 'status'; inviteStatus.textContent = 'Making the link...';
-            api('POST', '/users/invite', { email: email.input.value }).then(function (res) {
+            api('POST', '/users/invite', { email: email.input.value, role: roleBox.value }).then(function (res) {
               freshLink = { text: 'Send this link to ' + res.email + '. It works once, for 7 days.', link: joinLink(res.token) };
               admins();
             }, bad(inviteStatus));
           } }, 'Make invitation link'), inviteStatus)));
     freshLink = null;
+  }
+
+  /* ---------- Audit log (owner and admins) ---------- */
+
+  var auditState = { category: '', actor: '', q: '' };
+
+  function auditLog() {
+    paint(h('h1', {}, 'Audit log'), h('p', { class: 'lead' }, 'Loading...'));
+    var list = h('div', { class: 'people' });
+    var more = h('button', { class: 'btn ghost small', type: 'button' }, 'Show older');
+    var detail = h('section', { class: 'card', hidden: true });
+    var chain = statusLine();
+    var counts = h('p', { class: 'muted' });
+    var last = 0;
+    var query = function (before) {
+      var q = ['limit=50'];
+      if (auditState.category) q.push('category=' + encodeURIComponent(auditState.category));
+      if (auditState.actor) q.push('actor=' + encodeURIComponent(auditState.actor));
+      if (auditState.q) q.push('q=' + encodeURIComponent(auditState.q));
+      if (before) q.push('before=' + before);
+      return api('GET', '/audit?' + q.join('&'));
+    };
+    var cat = h('select', { 'aria-label': 'Type' });
+    var who = h('select', { 'aria-label': 'Person' });
+    var search = h('input', { type: 'search', placeholder: 'Search', 'aria-label': 'Search', value: auditState.q });
+    var draw = function (rows, append) {
+      if (!append) list.textContent = '';
+      rows.forEach(function (e) {
+        var row = h('div', { class: 'person audit-row' },
+          h('div', { class: 'person-body' },
+            h('strong', {}, e.summary || e.action),
+            h('span', { class: 'muted small' }, (e.actorName || e.actorEmail || 'Someone') + (e.actorRole ? ' (' + roleName(e.actorRole) + ')' : '') + ' · ' + niceDate(e.at))),
+          h('span', { class: 'chip' + (e.category === 'Failed sign-in' || e.category === 'Delete' ? ' bad' : e.category === 'Permission' || e.category === 'Technical' ? ' wait' : '') }, e.category),
+          h('div', { class: 'stack' }, h('button', { class: 'btn ghost small', type: 'button', onclick: function () {
+            api('GET', '/audit/' + e.id).then(function (r) { showDetail(r.entry); }, bad(chain));
+          } }, 'Details')));
+        list.appendChild(row);
+        last = e.id;
+      });
+      if (!append && !rows.length) list.appendChild(h('p', { class: 'muted' }, 'Nothing matches.'));
+      more.hidden = rows.length < 50;
+    };
+    var showDetail = function (e) {
+      var d = e.detail || {};
+      var dump = function (v) { return v === undefined || v === null ? 'Nothing recorded.' : JSON.stringify(v, null, 2); };
+      detail.hidden = false;
+      detail.textContent = '';
+      add(detail, [
+        h('h2', {}, e.summary || e.action),
+        h('p', { class: 'muted small' }, e.actorEmail + ' · ' + niceDate(e.at) + ' · ' + e.action + (e.ip ? ' · from ' + e.ip : '')),
+        d.before !== undefined ? [h('h3', {}, 'Before'), h('pre', { class: 'diff' }, dump(d.before))] : null,
+        d.after !== undefined ? [h('h3', {}, 'After'), h('pre', { class: 'diff' }, dump(d.after))] : null,
+        d.before === undefined && d.after === undefined ? h('p', { class: 'muted' }, 'No before and after values were needed for this entry.') : null,
+        h('div', { class: 'actions' }, h('button', { class: 'btn ghost small', type: 'button', onclick: function () { detail.hidden = true; } }, 'Close'))]);
+      detail.scrollIntoView({ block: 'nearest' });
+    };
+    var reload = function () {
+      auditState = { category: cat.value, actor: who.value, q: search.value.trim() };
+      query().then(function (r) { draw(r.entries, false); }, bad(chain));
+    };
+    cat.addEventListener('change', reload);
+    who.addEventListener('change', reload);
+    search.addEventListener('change', reload);
+    more.addEventListener('click', function () { query(last).then(function (r) { draw(r.entries, true); }, bad(chain)); });
+
+    query().then(function (r) {
+      cat.appendChild(h('option', { value: '' }, 'All types'));
+      r.categories.forEach(function (c) { cat.appendChild(h('option', { value: c, selected: c === auditState.category }, c)); });
+      who.appendChild(h('option', { value: '' }, 'Everyone'));
+      r.people.forEach(function (p) { who.appendChild(h('option', { value: String(p.id), selected: String(p.id) === auditState.actor }, p.name + ' (' + roleName(p.role) + ')')); });
+      counts.textContent = 'Last 24 hours: ' + r.stats.total + ' events'
+        + (r.stats.byCategory['Failed sign-in'] ? ', ' + r.stats.byCategory['Failed sign-in'] + ' failed sign-ins' : '') + '.';
+      draw(r.entries, false);
+      paint(
+        h('h1', {}, 'Audit log'),
+        h('p', { class: 'lead' }, 'A record of what each person did. Entries cannot be edited or deleted, and each one is chained to the one before it so any tampering shows.'),
+        h('section', { class: 'card' }, counts,
+          h('div', { class: 'actions' },
+            h('button', { class: 'btn ghost small', type: 'button', onclick: function () {
+              chain.className = 'status'; chain.textContent = 'Checking...';
+              api('GET', '/audit/verify').then(function (v) {
+                if (v.ok) { chain.className = 'status ok'; chain.textContent = 'Intact. ' + v.checked + ' entries checked.'; }
+                else { chain.className = 'status bad'; chain.textContent = 'Entry ' + v.brokenAt + ' does not match. The log has been altered.'; }
+              }, bad(chain));
+            } }, 'Check the log is intact'),
+            h('a', { class: 'btn ghost small', href: 'api/audit/export', download: 'dnamo-audit-log.csv' }, 'Download as a spreadsheet'), chain)),
+        h('section', { class: 'card' },
+          h('div', { class: 'two' }, h('label', { class: 'field' }, h('span', {}, 'Type'), cat), h('label', { class: 'field' }, h('span', {}, 'Person'), who)),
+          h('label', { class: 'field' }, h('span', {}, 'Search'), search),
+          list, h('div', { class: 'actions' }, more)),
+        detail);
+    }).catch(function (err) { paint(h('h1', {}, 'Audit log'), h('p', { class: 'msg' }, err.message)); });
   }
 
   /* ---------- My account ---------- */
@@ -1433,7 +1593,7 @@
     } }, current, h('div', { class: 'two' }, next, again), h('div', { class: 'actions' }, btn, status));
     paint(
       h('h1', {}, 'My account'),
-      h('p', { class: 'lead' }, session.user.name + ' · ' + session.user.email + ' · ' + (session.user.role === 'owner' ? 'Owner' : 'Admin')),
+      h('p', { class: 'lead' }, session.user.name + ' · ' + session.user.email + ' · ' + roleName(session.user.role)),
       h('section', { class: 'card' }, h('h2', {}, 'Change password'), form));
   }
 
@@ -1446,7 +1606,7 @@
     api('POST', '/join/check', { token: token }).then(function (info) {
       var reset = info.kind === 'reset';
       var hint = 'At least ' + info.minPassword + ' characters.';
-      gateForm(reset ? 'Choose a new password' : 'Create your account', (reset ? 'For ' : 'You were invited as ') + info.email, [
+      gateForm(reset ? 'Choose a new password' : 'Create your account', (reset ? 'For ' : 'You were invited as ') + info.email + (reset ? '' : ' (' + (info.role === 'user' ? 'User' : info.role === 'social' ? 'Social media' : 'Admin') + ')'), [
         reset ? null : field('Your name', 'name', 'text', { autocomplete: 'name' }),
         field('Password', 'password', 'password', { autocomplete: 'new-password', minlength: info.minPassword }, hint)
       ], reset ? 'Save password' : 'Create account', function (data) {

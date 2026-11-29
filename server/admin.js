@@ -9,7 +9,11 @@ import { saveContent, saveMedia, savedContent } from './content.js';
 import { templateFor } from './templates.js';
 import { BEHOLD_FEED, refreshInstagram } from './instagram.js';
 import { SITE_COLUMNS, siteRoutes } from './sites.js';
-import { FREQUENCIES, LAYOUTS, createPopup, deletePopup, listPopups, updatePopup } from './popups.js';
+import {
+  FREQUENCIES, LAYOUTS, approvePopup, createPopup, deletePopup, getPopupById, listPopups, pendingPopups, rejectPopup, updatePopup,
+} from './popups.js';
+import { CATEGORIES, anonymous, audit, auditCsv, auditEntry, auditStats, listAudit, verifyAudit } from './audit.js';
+import { ROLES, can, permissionsFor, roleLabel } from './roles.js';
 
 const FILES = { '/admin.css': '/_adm/admin.css', '/admin.js': '/_adm/admin.js' };
 
@@ -74,7 +78,7 @@ export async function handleAdmin(context, base, sub) {
     if (!userCount) return json({ view: 'setup', minPassword: MIN_PASSWORD });
     if (!user) return json({ view: 'login' });
     const sites = (await env.DB.prepare(`SELECT ${SITE_COLUMNS} FROM sites ORDER BY id`).all()).results;
-    return json({ view: 'app', user, sites });
+    return json({ view: 'app', user, sites, can: permissionsFor(user.role), roles: ROLES });
   }
 
   // First-time setup: creates the owner account. Works only while there are no accounts.
@@ -98,6 +102,8 @@ export async function handleAdmin(context, base, sub) {
        SELECT ?, ?, 'owner', ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM users)`)
       .bind(email, name, p.hash, p.salt, p.iter, now()).run();
     if (!made.meta.changes) return fail(409, 'Setup is already complete.');
+    await audit(env, { id: made.meta.last_row_id, name, email, role: 'owner' }, ip,
+      { action: 'owner.created', category: 'Create', target: email, summary: 'Created the owner account' });
     const token = await createSession(env, made.meta.last_row_id);
     return json({ ok: true }, 200, { 'Set-Cookie': sessionCookie(token, base, secure) });
   }
@@ -109,14 +115,20 @@ export async function handleAdmin(context, base, sub) {
     const row = await env.DB.prepare('SELECT * FROM users WHERE email = ?').bind(email).first();
     if (!(await checkPassword(password, row))) {
       await recordFailure(env, email, ip);
+      // Only a wrong password for a real account is logged; guesses at made-up addresses are not.
+      if (row) await audit(env, { id: row.id, name: row.name, email: row.email, role: row.role }, ip,
+        { action: 'auth.failed', category: 'Failed sign-in', target: row.email, summary: 'Wrong password' });
       return fail(401, 'Email or password is not right.');
     }
     await clearFailures(env, email, ip);
+    await audit(env, { id: row.id, name: row.name, email: row.email, role: row.role }, ip,
+      { action: 'auth.login', category: 'Sign-in', target: row.email, summary: 'Signed in' });
     const token = await createSession(env, row.id);
     return json({ ok: true }, 200, { 'Set-Cookie': sessionCookie(token, base, secure) });
   }
 
   if (route === 'POST /logout') {
+    if (user) await audit(env, user, ip, { action: 'auth.logout', category: 'Sign-in', target: user.email, summary: 'Signed out' });
     await endSession(env, request);
     return json({ ok: true }, 200, { 'Set-Cookie': sessionCookie('', base, secure, 0) });
   }
@@ -135,8 +147,33 @@ export async function handleAdmin(context, base, sub) {
     const other = (await accountRoutes(c)) || (await siteRoutes(c));
     if (other) return other;
 
+    // The audit log and the approvals list: owner and admins only
+    if (sub === '/api/audit' || sub.startsWith('/api/audit/')) {
+      if (!can(user.role, 'audit.view')) return fail(403, 'Only the owner and admins can see the audit log.');
+      const q = url.searchParams;
+      if (route === 'GET /audit') {
+        const rows = await listAudit(env, { before: q.get('before'), category: q.get('category'), actor: q.get('actor'), q: q.get('q'), since: q.get('since'), limit: q.get('limit') });
+        return json({ entries: rows, categories: CATEGORIES, stats: await auditStats(env), people: (await env.DB.prepare('SELECT id, name, email, role FROM users ORDER BY name').all()).results });
+      }
+      if (route === 'GET /audit/verify') return json(await verifyAudit(env));
+      if (route === 'GET /audit/export') {
+        await audit(env, user, ip, { action: 'audit.export', category: 'Export', summary: 'Downloaded the audit log' });
+        return new Response(await auditCsv(env), { headers: { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="dnamo-audit-log.csv"', ...SECURITY } });
+      }
+      const one = sub.match(/^\/api\/audit\/(\d+)$/);
+      if (one && method === 'GET') {
+        const entry = await auditEntry(env, Number(one[1]));
+        return entry ? json({ entry }) : fail(404, 'That entry does not exist.');
+      }
+      return fail(404, 'Not found.');
+    }
+    if (route === 'GET /approvals') {
+      if (!can(user.role, 'popup.publish')) return fail(403, 'Only the owner and admins can approve.');
+      return json({ popups: await pendingPopups(env) });
+    }
+
     // Per-site routes: /api/sites/<id>/...
-    const m = sub.match(/^\/api\/sites\/(\d+)\/(content|media|popups|instagram)(?:\/([a-z0-9]+))?$/);
+    const m = sub.match(/^\/api\/sites\/(\d+)\/(content|media|popups|instagram)(?:\/([a-z0-9]+))?(?:\/(approve|reject))?$/);
     if (!m) return fail(404, 'Not found.');
     const site = await env.DB.prepare('SELECT id, name, kind, template FROM sites WHERE id = ?').bind(Number(m[1])).first();
     if (!site) return fail(404, 'That site does not exist.');
@@ -154,14 +191,24 @@ export async function handleAdmin(context, base, sub) {
     // Save one section. A value of null puts the section back to the original.
     if (method === 'PUT' && m[2] === 'content' && tpl.KEYS.includes(m[3])) {
       if (!('value' in body)) return fail(400, 'Invalid request.');
-      return json({ value: await saveContent(env, site.id, m[3], body.value, user.id, tpl) });
+      // Photos can be changed by more people than text can
+      if (!can(user.role, m[3] === 'photos' ? 'content.photos' : 'content.edit')) return fail(403, 'Your role cannot change this. Ask an admin.');
+      const before = (await savedContent(env, site.id, tpl))[m[3]] ?? tpl.DEFAULTS[m[3]];
+      const value = await saveContent(env, site.id, m[3], body.value, user.id, tpl);
+      await audit(env, user, ip, { action: body.value === null ? 'content.reset' : 'content.update', category: 'Update', siteId: site.id, target: m[3],
+        summary: (body.value === null ? 'Put back to the original: ' : 'Changed: ') + m[3] + ' on ' + site.name, before, after: value });
+      return json({ value });
     }
     if (upload && m[2] === 'media' && !m[3]) {
-      return json(await saveMedia(env, site.id, request, user.id));
+      if (!can(user.role, 'media.upload')) return fail(403, 'Your role cannot upload photos.');
+      const saved = await saveMedia(env, site.id, request, user.id);
+      await audit(env, user, ip, { action: 'media.upload', category: 'Create', siteId: site.id, target: saved.url, summary: 'Uploaded a photo to ' + site.name, extra: { size: saved.size, type: saved.type } });
+      return json(saved);
     }
     // Ask Instagram for the latest posts now, and say how it went
     if (method === 'POST' && m[2] === 'instagram' && !m[3] && full) {
       const feed = String(body.feed || '').trim();
+      if (!can(user.role, 'instagram.refresh') || (feed && !can(user.role, 'content.edit'))) return fail(403, 'Your role cannot do this. Ask an admin.');
       if (feed && !BEHOLD_FEED.test(feed)) return fail(400, 'The Behold feed address should look like https://feeds.behold.so/ followed by its code.');
       const r = await refreshInstagram(env, site.id, feed);
       return json({ connected: r.connected, count: r.posts.length, error: r.error, sample: r.posts.slice(0, 6) });
@@ -169,16 +216,50 @@ export async function handleAdmin(context, base, sub) {
     // Pop-ups: list, add, change, delete
     if (m[2] === 'popups') {
       const pid = /^\d+$/.test(m[3] || '') ? Number(m[3]) : null;
+      const publish = can(user.role, 'popup.publish');   // owner and admins go live; everyone else saves a draft
+      const title = (p) => (p && p.title) || 'Untitled';
       if (method === 'GET' && !m[3]) {
-        return json({ popups: await listPopups(env, site.id), pages: tpl.POPUP_PAGES, frequencies: FREQUENCIES, layouts: LAYOUTS, layout: tpl.dark ? 'wide' : 'card', now: now() });
+        return json({ popups: await listPopups(env, site.id), pages: tpl.POPUP_PAGES, frequencies: FREQUENCIES, layouts: LAYOUTS, layout: tpl.dark ? 'wide' : 'card', now: now(), canPublish: publish });
       }
-      if (method === 'POST' && !m[3]) return json({ popup: await createPopup(env, site.id, popup, user.id, tpl.POPUP_PAGES) });
-      if (method === 'PUT' && pid) {
-        const changed = await updatePopup(env, site.id, pid, popup, user.id, tpl.POPUP_PAGES);
-        return changed ? json({ popup: changed }) : fail(404, 'That pop-up no longer exists.');
+      if (method === 'POST' && !m[3]) {
+        const made = await createPopup(env, site.id, popup, user.id, tpl.POPUP_PAGES, publish);
+        await audit(env, user, ip, { action: publish ? 'popup.create' : 'popup.draft', category: 'Create', siteId: site.id, target: 'popup ' + made.id,
+          summary: (publish ? 'Created the pop-up "' : 'Drafted the pop-up "') + title(made) + '" on ' + site.name + (publish ? '' : ' (waiting for approval)'), after: made.draft || made });
+        return json({ popup: made });
+      }
+      if (method === 'PUT' && pid && !m[4]) {
+        const old = await getPopupById(env, site.id, pid);
+        const changed = await updatePopup(env, site.id, pid, popup, user.id, tpl.POPUP_PAGES, publish);
+        if (!changed) return fail(404, 'That pop-up no longer exists.');
+        await audit(env, user, ip, { action: publish ? 'popup.update' : 'popup.draft', category: 'Update', siteId: site.id, target: 'popup ' + pid,
+          summary: (publish ? 'Changed the pop-up "' : 'Drafted changes to the pop-up "') + title(changed) + '" on ' + site.name + (publish ? '' : ' (waiting for approval)'),
+          before: old, after: changed.draft || changed });
+        return json({ popup: changed });
       }
       if (method === 'DELETE' && pid) {
-        return (await deletePopup(env, site.id, pid)) ? json({ ok: true }) : fail(404, 'That pop-up no longer exists.');
+        const old = await getPopupById(env, site.id, pid);
+        if (!(await deletePopup(env, site.id, pid, publish, user.id))) {
+          return fail(old && !publish ? 403 : 404, old && !publish ? 'Your role cannot delete a pop-up that is already approved. Ask an admin.' : 'That pop-up no longer exists.');
+        }
+        await audit(env, user, ip, { action: 'popup.delete', category: 'Delete', siteId: site.id, target: 'popup ' + pid, summary: 'Deleted the pop-up "' + title(old) + '" on ' + site.name, before: old });
+        return json({ ok: true });
+      }
+      // An owner or admin decides on a waiting draft
+      if (method === 'POST' && pid && (m[4] === 'approve' || m[4] === 'reject')) {
+        if (!publish) return fail(403, 'Only the owner and admins can approve.');
+        const old = await getPopupById(env, site.id, pid);
+        if (m[4] === 'approve') {
+          const live = await approvePopup(env, site.id, pid, user.id);
+          if (!live) return fail(404, 'There is nothing waiting for approval on that pop-up.');
+          await audit(env, user, ip, { action: 'popup.approve', category: 'Update', siteId: site.id, target: 'popup ' + pid,
+            summary: 'Approved the pop-up "' + title(live) + '" on ' + site.name + (old && old.draftBy ? ', drafted by ' + old.draftBy : ''), before: old, after: live });
+          return json({ popup: live });
+        }
+        const out = await rejectPopup(env, site.id, pid);
+        if (!out) return fail(404, 'There is nothing waiting for approval on that pop-up.');
+        await audit(env, user, ip, { action: 'popup.reject', category: 'Update', siteId: site.id, target: 'popup ' + pid,
+          summary: 'Rejected the draft of the pop-up "' + title(old) + '" on ' + site.name + (old && old.draftBy ? ', drafted by ' + old.draftBy : ''), before: old });
+        return json({ ok: true, removed: out === 'removed' });
       }
     }
     return fail(404, 'Not found.');

@@ -5,6 +5,8 @@ import { asset } from './assets.js';
 import { now } from './auth.js';
 import { activePopups } from './popups.js';
 import { text } from './valid.js';
+import { audit } from './audit.js';
+import { can } from './roles.js';
 
 const MAX_SITES = 20;
 const randomHex = (bytes) => [...crypto.getRandomValues(new Uint8Array(bytes))].map((b) => b.toString(16).padStart(2, '0')).join('');
@@ -27,13 +29,13 @@ function hosts(v, required) {
   return out.join(',');
 }
 
-// Adding, renaming and removing sites: owner only.
+// Adding, renaming and removing sites: owner and admins.
 // Returns a Response, or null when the request is for something else.
 export async function siteRoutes(c) {
-  const { env, method, sub, body, user } = c;
+  const { env, method, sub, body, user, ip } = c;
   const m = sub.match(/^\/api\/sites(?:\/(\d+))?$/);
   if (!m || method === 'GET') return null;
-  if (user.role !== 'owner') return c.fail(403, 'Only the owner can manage sites.');
+  if (!can(user.role, 'sites.manage')) return c.fail(403, 'Only the owner and admins can manage sites.');
   const id = m[1] ? Number(m[1]) : null;
 
   if (method === 'POST' && !id) {
@@ -44,26 +46,33 @@ export async function siteRoutes(c) {
     const made = await env.DB.prepare(
       "INSERT INTO sites (slug, name, hostnames, kind, embed_key, created_at) VALUES (?, ?, ?, 'popups', ?, ?)")
       .bind('site-' + randomHex(6), name, hostnames, randomHex(16), now()).run();
-    return c.json({ site: await env.DB.prepare(`SELECT ${SITE_COLUMNS} FROM sites WHERE id = ?`).bind(made.meta.last_row_id).first() });
+    const site = await env.DB.prepare(`SELECT ${SITE_COLUMNS} FROM sites WHERE id = ?`).bind(made.meta.last_row_id).first();
+    await audit(env, user, ip, { action: 'site.create', category: 'Technical', siteId: site.id, target: name, summary: `Added the site ${name} (${hostnames})`, after: { name, hostnames } });
+    return c.json({ site });
   }
 
   if (method === 'PUT' && id) {
-    const site = await env.DB.prepare('SELECT id, kind FROM sites WHERE id = ?').bind(id).first();
+    const site = await env.DB.prepare('SELECT id, kind, name, hostnames FROM sites WHERE id = ?').bind(id).first();
     if (!site) return c.fail(404, 'That site does not exist.');
     const name = text(body.name, 80, 'The site name');
     const hostnames = hosts(body.address, site.kind !== 'full');
     await env.DB.prepare('UPDATE sites SET name = ?, hostnames = ? WHERE id = ?').bind(name, hostnames, id).run();
+    await audit(env, user, ip, { action: 'site.update', category: 'Technical', siteId: id, target: name, summary: `Changed the settings of ${name}`,
+      before: { name: site.name, hostnames: site.hostnames }, after: { name, hostnames } });
     return c.json({ site: await env.DB.prepare(`SELECT ${SITE_COLUMNS} FROM sites WHERE id = ?`).bind(id).first() });
   }
 
   if (method === 'DELETE' && id) {
     // The site served from here can never be removed. Pop-ups and photos of a removed site go with it.
+    const gone = await env.DB.prepare("SELECT name FROM sites WHERE id = ? AND kind = 'popups'").bind(id).first();
     const done = await env.DB.batch([
       env.DB.prepare("DELETE FROM popups WHERE site_id IN (SELECT id FROM sites WHERE id = ? AND kind = 'popups')").bind(id),
       env.DB.prepare("DELETE FROM media WHERE site_id IN (SELECT id FROM sites WHERE id = ? AND kind = 'popups')").bind(id),
       env.DB.prepare("DELETE FROM sites WHERE id = ? AND kind = 'popups'").bind(id),
     ]);
-    return done[2].meta.changes ? c.json({ ok: true }) : c.fail(400, 'That site cannot be removed.');
+    if (!done[2].meta.changes) return c.fail(400, 'That site cannot be removed.');
+    await audit(env, user, ip, { action: 'site.delete', category: 'Delete', siteId: id, target: gone ? gone.name : String(id), summary: `Removed the site ${gone ? gone.name : id}, with its pop-ups and photos` });
+    return c.json({ ok: true });
   }
   return null;
 }

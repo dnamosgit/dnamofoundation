@@ -69,50 +69,121 @@ export function cleanPopup(v, pageList = POPUP_PAGES) {
   return { enabled: !!o.enabled, startsAt, endsAt, data: { title, text: body, image: photo, label, layout, button, pages, frequency, delay } };
 }
 
-function fromRow(r) {
-  let data = {};
-  try { data = JSON.parse(r.data); } catch (e) { /* a damaged row shows as empty */ }
-  return { id: r.id, enabled: !!r.enabled, startsAt: r.starts_at, endsAt: r.ends_at, updatedAt: r.updated_at, ...data };
+const shape = (id, enabled, startsAt, endsAt, updatedAt, data) => ({ id, enabled: !!enabled, startsAt, endsAt, updatedAt, ...data });
+
+function parse(text) {
+  try { return JSON.parse(text); } catch (e) { return null; }
 }
 
+// A pop-up as the admin sees it: the live version, plus a waiting draft when there is one.
+function fromRow(r) {
+  const live = shape(r.id, r.enabled, r.starts_at, r.ends_at, r.updated_at, parse(r.data) || {});
+  const d = r.draft ? parse(r.draft) : null;
+  live.approved = !!r.approved;
+  live.pending = !!d;
+  if (d) {
+    live.draft = shape(r.id, d.enabled, d.startsAt, d.endsAt, r.draft_at, d.data || {});
+    live.draftBy = r.draft_by_name || '';
+    live.draftAt = r.draft_at;
+  }
+  return live;
+}
+
+const SELECT = `SELECT p.*, u.name AS draft_by_name FROM popups p LEFT JOIN users u ON u.id = p.draft_by`;
+
 export async function listPopups(env, siteId) {
-  const rows = (await env.DB.prepare('SELECT * FROM popups WHERE site_id = ? ORDER BY id DESC').bind(siteId).all()).results;
+  const rows = (await env.DB.prepare(`${SELECT} WHERE p.site_id = ? ORDER BY p.id DESC`).bind(siteId).all()).results;
   return rows.map(fromRow);
 }
 
-export async function createPopup(env, siteId, value, userId, pageList) {
+async function getPopup(env, siteId, id) {
+  const r = await env.DB.prepare(`${SELECT} WHERE p.id = ? AND p.site_id = ?`).bind(id, siteId).first();
+  return r ? fromRow(r) : null;
+}
+
+// Pop-ups waiting for approval, on every site (for the approvals list)
+export async function pendingPopups(env) {
+  const rows = (await env.DB.prepare(
+    `SELECT p.*, u.name AS draft_by_name, s.name AS site_name FROM popups p
+       JOIN sites s ON s.id = p.site_id LEFT JOIN users u ON u.id = p.draft_by
+     WHERE p.draft IS NOT NULL ORDER BY p.draft_at DESC`).all()).results;
+  return rows.map((r) => ({ ...fromRow(r), siteId: r.site_id, siteName: r.site_name }));
+}
+
+// publish: true for an owner or admin, whose changes go live. Anyone else saves a draft that waits for approval.
+export async function createPopup(env, siteId, value, userId, pageList, publish = true) {
   const p = cleanPopup(value, pageList);
   const count = (await env.DB.prepare('SELECT COUNT(*) AS n FROM popups WHERE site_id = ?').bind(siteId).first()).n;
   if (count >= MAX_PER_SITE) throw new Error(`A site can have up to ${MAX_PER_SITE} pop-ups. Delete an old one first.`);
   const t = now();
-  const made = await env.DB.prepare(
-    'INSERT INTO popups (site_id, enabled, starts_at, ends_at, data, created_at, updated_at, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
-    .bind(siteId, p.enabled ? 1 : 0, p.startsAt, p.endsAt, JSON.stringify(p.data), t, t, userId).run();
-  return { id: made.meta.last_row_id, enabled: p.enabled, startsAt: p.startsAt, endsAt: p.endsAt, updatedAt: t, ...p.data };
+  const made = publish
+    ? await env.DB.prepare(
+      'INSERT INTO popups (site_id, enabled, starts_at, ends_at, data, created_at, updated_at, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+      .bind(siteId, p.enabled ? 1 : 0, p.startsAt, p.endsAt, JSON.stringify(p.data), t, t, userId).run()
+    // Never shown until approved: switched off, and marked as not yet approved.
+    : await env.DB.prepare(
+      `INSERT INTO popups (site_id, enabled, starts_at, ends_at, data, created_at, updated_at, updated_by, approved, draft, draft_by, draft_at)
+       VALUES (?, 0, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)`)
+      .bind(siteId, p.startsAt, p.endsAt, JSON.stringify(p.data), t, t, userId, JSON.stringify(p), userId, t).run();
+  return getPopup(env, siteId, made.meta.last_row_id);
 }
 
 // Returns the saved pop-up, or null when it does not exist on this site.
-export async function updatePopup(env, siteId, id, value, userId, pageList) {
+export async function updatePopup(env, siteId, id, value, userId, pageList, publish = true) {
   const p = cleanPopup(value, pageList);
   const t = now();
-  const done = await env.DB.prepare(
-    'UPDATE popups SET enabled = ?, starts_at = ?, ends_at = ?, data = ?, updated_at = ?, updated_by = ? WHERE id = ? AND site_id = ?')
-    .bind(p.enabled ? 1 : 0, p.startsAt, p.endsAt, JSON.stringify(p.data), t, userId, id, siteId).run();
+  const done = publish
+    ? await env.DB.prepare(
+      `UPDATE popups SET enabled = ?, starts_at = ?, ends_at = ?, data = ?, updated_at = ?, updated_by = ?,
+         draft = NULL, draft_by = NULL, draft_at = NULL, approved = 1 WHERE id = ? AND site_id = ?`)
+      .bind(p.enabled ? 1 : 0, p.startsAt, p.endsAt, JSON.stringify(p.data), t, userId, id, siteId).run()
+    : await env.DB.prepare('UPDATE popups SET draft = ?, draft_by = ?, draft_at = ? WHERE id = ? AND site_id = ?')
+      .bind(JSON.stringify(p), userId, t, id, siteId).run();
   if (!done.meta.changes) return null;
-  return { id, enabled: p.enabled, startsAt: p.startsAt, endsAt: p.endsAt, updatedAt: t, ...p.data };
+  return getPopup(env, siteId, id);
 }
 
-export async function deletePopup(env, siteId, id) {
-  const done = await env.DB.prepare('DELETE FROM popups WHERE id = ? AND site_id = ?').bind(id, siteId).run();
+// An owner or admin may delete any pop-up. Anyone else may only withdraw their own pop-up that was never approved.
+export async function deletePopup(env, siteId, id, publish = true, userId = null) {
+  const done = publish
+    ? await env.DB.prepare('DELETE FROM popups WHERE id = ? AND site_id = ?').bind(id, siteId).run()
+    : await env.DB.prepare('DELETE FROM popups WHERE id = ? AND site_id = ? AND approved = 0 AND draft_by = ?').bind(id, siteId, userId).run();
   return !!done.meta.changes;
 }
+
+// Approve: the waiting draft becomes the live pop-up. Returns it, or null when there is nothing waiting.
+export async function approvePopup(env, siteId, id, userId) {
+  const row = await env.DB.prepare('SELECT draft FROM popups WHERE id = ? AND site_id = ? AND draft IS NOT NULL').bind(id, siteId).first();
+  const d = row && parse(row.draft);
+  if (!d || !d.data) return null;
+  const done = await env.DB.prepare(
+    `UPDATE popups SET enabled = ?, starts_at = ?, ends_at = ?, data = ?, updated_at = ?, updated_by = ?,
+       draft = NULL, draft_by = NULL, draft_at = NULL, approved = 1 WHERE id = ? AND site_id = ? AND draft IS NOT NULL`)
+    .bind(d.enabled ? 1 : 0, d.startsAt ?? null, d.endsAt ?? null, JSON.stringify(d.data), now(), userId, id, siteId).run();
+  return done.meta.changes ? getPopup(env, siteId, id) : null;
+}
+
+// Reject: the draft is thrown away. A pop-up that was never approved goes with it.
+// Returns 'removed', 'kept', or null when there was nothing waiting.
+export async function rejectPopup(env, siteId, id) {
+  const row = await env.DB.prepare('SELECT approved FROM popups WHERE id = ? AND site_id = ? AND draft IS NOT NULL').bind(id, siteId).first();
+  if (!row) return null;
+  if (!row.approved) {
+    await env.DB.prepare('DELETE FROM popups WHERE id = ? AND site_id = ? AND approved = 0').bind(id, siteId).run();
+    return 'removed';
+  }
+  await env.DB.prepare('UPDATE popups SET draft = NULL, draft_by = NULL, draft_at = NULL WHERE id = ? AND site_id = ?').bind(id, siteId).run();
+  return 'kept';
+}
+
+export const getPopupById = getPopup;
 
 // Public: the pop-ups that are on, inside their dates and meant for this page.
 // Only what a visitor's browser needs is returned.
 export async function activePopups(env, siteId, page) {
   const t = now();
   const rows = (await env.DB.prepare(
-    `SELECT id, data FROM popups WHERE site_id = ? AND enabled = 1
+    `SELECT id, data FROM popups WHERE site_id = ? AND enabled = 1 AND approved = 1
        AND (starts_at IS NULL OR starts_at <= ?) AND (ends_at IS NULL OR ends_at > ?)
      ORDER BY id DESC`).bind(siteId, t, t).all()).results;
   const out = [];

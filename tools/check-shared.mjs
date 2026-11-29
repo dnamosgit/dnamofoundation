@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 
 const here = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const other = path.resolve(process.argv[2] || path.join(here, '..', 'dnamofc'));
-const SHARED = ['server/club.js', 'server/club-content.js', 'server/club-pages.js', 'server/instagram.js', 'server/video.js', 'server/valid.js', 'server/time.js'];
+const SHARED = ['server/club.js', 'server/club-content.js', 'server/club-pages.js', 'server/instagram.js', 'server/video.js', 'server/valid.js', 'server/time.js', 'server/track.js', 'public/t.js'];
 const read = (root, f) => fs.readFileSync(path.join(root, f), 'utf8').replace(/\r\n/g, '\n');
 
 let bad = 0;

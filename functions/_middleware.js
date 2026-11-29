@@ -10,6 +10,7 @@ import { clubAddress, savedContent, serveMedia, siteFor } from '../server/conten
 import { activePopups } from '../server/popups.js';
 import { pageFile, render } from '../server/render.js';
 import { serveEmbed } from '../server/sites.js';
+import { handleTrack, withTracker } from '../server/track.js';
 
 export async function onRequest(context) {
   const { request, env } = context;
@@ -32,6 +33,12 @@ export async function onRequest(context) {
     const host = env.DB ? await clubAddress(env).catch(() => '') : '';
     if (!host) return page(context, url, await notFound(env, url));
     return Response.redirect('https://' + host + (path.slice(3) || '/') + url.search, 302);
+  }
+
+  // Visitor counting: the script (/t.js) reports here. See server/track.js.
+  if (path === '/_t' && request.method === 'POST') {
+    const site = env.DB ? await siteFor(env).catch(() => null) : null;
+    return handleTrack(context, site && site.id);
   }
 
   const media = path.match(/^\/media\/([0-9a-f]{24})$/);
@@ -62,6 +69,10 @@ export async function onRequest(context) {
 // Apply saved admin content to an HTML response. If anything goes wrong
 // (for example the database is unreachable) the original page is served.
 async function page(context, url, response, known) {
+  return withTracker(await showPage(context, url, response, known));
+}
+
+async function showPage(context, url, response, known) {
   const { request, env } = context;
   if (request.method !== 'GET' || !env.DB) return response;
   if (!(response.headers.get('Content-Type') || '').includes('text/html')) return response;

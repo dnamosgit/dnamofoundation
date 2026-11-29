@@ -96,6 +96,7 @@
 
   var SECTIONS = [
     { id: 'overview', label: 'Overview' },
+    { id: 'analytics', label: 'Analytics', group: 'Insights', perm: 'analytics.view', full: true },
     { id: 'pages', label: 'Page content', full: true, group: 'Website', perm: 'content.edit' },
     { id: 'coaches', label: 'Coaches', club: true, group: 'Website', perm: 'content.edit' },
     { id: 'photos', label: 'Photos', full: true, group: 'Website', perm: 'content.photos' },
@@ -203,7 +204,7 @@
       else b.removeAttribute('aria-current');
     });
     if (!data) return;
-    ({ overview: overview, identity: identity, chrome: chrome, photos: photos, pages: pages, coaches: coaches, popups: popups, approvals: approvals, sites: sites, admins: admins, audit: auditLog, account: account }[id] || overview)();
+    ({ overview: overview, identity: identity, chrome: chrome, photos: photos, pages: pages, coaches: coaches, popups: popups, approvals: approvals, analytics: analytics, sites: sites, admins: admins, audit: auditLog, account: account }[id] || overview)();
     mainEl.scrollTop = 0;
     window.scrollTo(0, 0);
   }
@@ -1087,6 +1088,116 @@
       pop = d;
       if (section === 'popups') popupList();
     }).catch(function (err) { paint(h('h1', {}, 'Pop-ups'), h('p', { class: 'msg' }, err.message)); });
+  }
+
+  /* ---------- Analytics (owner and admins) ---------- */
+
+  var statsDays = 30;
+  var fmt = function (n) { return Number(n || 0).toLocaleString(); };
+  var mins = function (s) { s = Math.round(s || 0); return s >= 60 ? Math.floor(s / 60) + 'm ' + two(s % 60) + 's' : s + 's'; };
+  var SRC = { direct: 'Direct (no source)', google: 'Google', bing: 'Bing', duckduckgo: 'DuckDuckGo', yahoo: 'Yahoo', instagram: 'Instagram', facebook: 'Facebook', youtube: 'YouTube', tiktok: 'TikTok', x: 'X', whatsapp: 'WhatsApp' };
+  var srcName = function (s) { return SRC[s] || s; };
+  var DEV = { phone: 'Phone', tablet: 'Tablet', desktop: 'Computer' };
+
+  /* A change against the previous period, as words */
+  function delta(now, before, higherIsGood) {
+    if (!before) return h('span', { class: 'muted small' }, 'No earlier data to compare');
+    var p = Math.round((now - before) / before * 100);
+    var good = p === 0 ? null : (p > 0) === higherIsGood;
+    return h('span', { class: 'delta' + (good === null ? '' : good ? ' up' : ' down') }, (p > 0 ? '+' : '') + p + '% vs the period before');
+  }
+
+  /* One row of a horizontal bar list: a label, a bar sized against the largest, and a number */
+  function barRows(rows, label, value, total) {
+    var max = Math.max.apply(null, rows.map(value).concat([1]));
+    return h('div', { class: 'hbars' }, rows.map(function (r) {
+      var v = value(r);
+      return h('div', { class: 'hbar' },
+        h('span', { class: 'hbar-label', title: label(r) }, label(r)),
+        h('span', { class: 'hbar-track' }, h('span', { class: 'hbar-fill', style: 'width:' + Math.max(2, Math.round(v / max * 100)) + '%' })),
+        h('span', { class: 'hbar-n' }, fmt(v) + (total ? ' · ' + Math.round(v / total * 100) + '%' : '')));
+    }));
+  }
+
+  function dailyChart(d) {
+    /* Fill days with no visits so gaps show as gaps */
+    var byDay = {};
+    d.daily.forEach(function (x) { byDay[x.day] = x; });
+    var days = [];
+    for (var i = d.days - 1; i >= 0; i--) {
+      var key = new Date(Date.now() - i * 86400000).toISOString().slice(0, 10);
+      days.push(byDay[key] || { day: key, views: 0, visitors: 0 });
+    }
+    var max = Math.max.apply(null, days.map(function (x) { return x.views; }).concat([1]));
+    return h('div', null,
+      h('div', { class: 'bars', role: 'img', 'aria-label': 'Page views per day' }, days.map(function (x) {
+        return h('span', { class: 'bar', style: 'height:' + Math.max(x.views ? 4 : 1, Math.round(x.views / max * 100)) + '%', title: x.day + ': ' + x.views + ' page views, ' + x.visitors + ' visitors' });
+      })),
+      h('div', { class: 'bars-axis muted small' }, h('span', {}, days[0].day), h('span', {}, 'Page views per day (days are UTC)'), h('span', {}, days[days.length - 1].day)));
+  }
+
+  function analytics() {
+    paint(h('h1', {}, 'Analytics'), h('p', { class: 'lead' }, 'Loading...'));
+    var days = statsDays;
+    api('GET', '/analytics?site=' + site.id + '&days=' + days).then(function (d) {
+      if (section !== 'analytics') return;
+      var t = d.totals;
+      var tabs = h('div', { class: 'tabs', role: 'tablist' }, [7, 30, 90].map(function (n) {
+        return h('button', { type: 'button', role: 'tab', 'aria-selected': String(n === days), onclick: function () { statsDays = n; analytics(); } }, 'Last ' + n + ' days');
+      }));
+      var head = [h('h1', {}, 'Analytics'),
+        h('p', { class: 'lead' }, 'How people use ' + site.name + '. Counted by this site itself: no cookies, no addresses stored, and nothing sent to anyone else.'),
+        tabs];
+      if (!t.views && !d.previous.views) {
+        paint(head, h('section', { class: 'card' }, h('h2', {}, 'No visits recorded yet'),
+          h('p', { class: 'muted' }, 'Counting started when this was switched on. Visits to ' + (siteBase(site) || 'the site') + ' will appear here within a minute of happening. Robots, and browsers that ask not to be tracked, are not counted.'),
+          h('p', { class: 'muted small' }, 'To keep your own visits out, add ?dn-notrack=1 to the end of any page address once in each browser you use.')));
+        return;
+      }
+      var rate = t.visitors ? Math.round(t.registerPeople / t.visitors * 1000) / 10 : 0;
+      var tile = function (label, value, note) { return h('section', { class: 'card kpi' }, h('p', { class: 'muted small' }, label), h('p', { class: 'kpi-n' }, value), note); };
+      var devTotal = d.devices.reduce(function (s, x) { return s + x.n; }, 0);
+      var srcTotal = d.sources.reduce(function (s, x) { return s + x.n; }, 0);
+      var top = d.funnel[0].n || 1;
+      paint(head,
+        h('div', { class: 'cards kpis' },
+          tile('Visitors', fmt(t.visitors), delta(t.visitors, d.previous.visitors, true)),
+          tile('Page views', fmt(t.views), delta(t.views, d.previous.views, true)),
+          tile('Time on a page', mins(t.readSeconds), h('span', { class: 'muted small' }, 'Average while the page was open')),
+          tile('Register clicks', fmt(t.registerClicks), delta(t.registerClicks, d.previous.registerClicks, true)),
+          tile('Clicked Register', rate + '%', h('span', { class: 'muted small' }, 'Of visitors'))),
+        h('section', { class: 'card' }, h('h2', {}, 'Visits over time'), dailyChart(d)),
+        d.tips.length ? h('section', { class: 'card' }, h('h2', {}, 'What to look at'),
+          h('div', { class: 'tips' }, d.tips.map(function (x) { return h('div', { class: 'tip' }, h('span', { class: 'chip' }, x.tag), h('p', {}, x.text)); }))) : null,
+        h('section', { class: 'card' }, h('h2', {}, 'From arriving to registering'),
+          h('div', { class: 'funnel' }, d.funnel.map(function (f) {
+            return h('div', { class: 'funnel-row' }, h('span', {}, f.step),
+              h('span', { class: 'hbar-track' }, h('span', { class: 'hbar-fill', style: 'width:' + Math.max(2, Math.round(f.n / top * 100)) + '%' })),
+              h('b', {}, fmt(f.n)));
+          }))),
+        h('div', { class: 'cards' },
+          h('section', { class: 'card' }, h('h2', {}, 'Where visitors come from'),
+            d.sources.length ? barRows(d.sources, function (r) { return srcName(r.src); }, function (r) { return r.n; }, srcTotal) : h('p', { class: 'muted' }, 'Nothing yet.')),
+          h('section', { class: 'card' }, h('h2', {}, 'Phone or computer'),
+            d.devices.length ? barRows(d.devices, function (r) { return DEV[r.device] || r.device; }, function (r) { return r.n; }, devTotal) : h('p', { class: 'muted' }, 'Nothing yet.')),
+          h('section', { class: 'card' }, h('h2', {}, 'Where they are'),
+            d.places.length ? barRows(d.places, function (r) { return r.city + (r.region ? ', ' + r.region : ''); }, function (r) { return r.n; }) : h('p', { class: 'muted' }, 'Nothing yet.'))),
+        h('section', { class: 'card' }, h('h2', {}, 'Pages people read'),
+          h('div', { class: 'table', role: 'table' },
+            h('div', { class: 'row head', role: 'row' }, h('span', {}, 'Page'), h('span', {}, 'Views'), h('span', {}, 'Visitors'), h('span', {}, 'Time'), h('span', {}, 'Read')),
+            d.pages.map(function (p) {
+              return h('div', { class: 'row', role: 'row' }, h('span', { class: 'cut', title: p.path }, p.path), h('span', {}, fmt(p.views)), h('span', {}, fmt(p.visitors)),
+                h('span', {}, p.secs == null ? '–' : mins(p.secs)), h('span', {}, p.depth == null ? '–' : Math.round(p.depth) + '%'));
+            })),
+          h('p', { class: 'muted small' }, 'Time is how long the page was open. Read is how far down it was scrolled, on average.')),
+        h('section', { class: 'card' }, h('h2', {}, 'Links people clicked'),
+          d.clicks.length ? h('div', { class: 'table', role: 'table' },
+            h('div', { class: 'row head clicks', role: 'row' }, h('span', {}, 'Link'), h('span', {}, 'Kind'), h('span', {}, 'Clicks')),
+            d.clicks.map(function (c) {
+              return h('div', { class: 'row clicks', role: 'row' }, h('span', { class: 'cut', title: c.target }, (c.text || c.target || '(no text)')),
+                h('span', {}, h('span', { class: 'chip' + (c.label === 'register' ? ' bad' : '') }, c.label)), h('span', {}, fmt(c.n)));
+            })) : h('p', { class: 'muted' }, 'No clicks on Register, outbound, phone or email links yet.')));
+    }).catch(function (err) { paint(h('h1', {}, 'Analytics'), h('p', { class: 'msg' }, err.message)); });
   }
 
   /* ---------- Approvals (owner and admins) ---------- */

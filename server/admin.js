@@ -14,6 +14,7 @@ import {
 } from './popups.js';
 import { CATEGORIES, anonymous, audit, auditCsv, auditEntry, auditStats, listAudit, verifyAudit } from './audit.js';
 import { ROLES, can, permissionsFor, roleLabel } from './roles.js';
+import { RANGES, report } from './analytics.js';
 
 const FILES = { '/admin.css': '/_adm/admin.css', '/admin.js': '/_adm/admin.js' };
 
@@ -166,6 +167,15 @@ export async function handleAdmin(context, base, sub) {
         return entry ? json({ entry }) : fail(404, 'That entry does not exist.');
       }
       return fail(404, 'Not found.');
+    }
+    if (route === 'GET /analytics') {
+      if (!can(user.role, 'analytics.view')) return fail(403, 'Only the owner and admins can see analytics.');
+      const asked = Number(url.searchParams.get('days'));
+      const days = RANGES.includes(asked) ? asked : 30;
+      const s = await env.DB.prepare('SELECT id, name, kind FROM sites WHERE id = ?').bind(Number(url.searchParams.get('site'))).first();
+      if (!s) return fail(404, 'That site does not exist.');
+      if (s.kind !== 'full') return json({ site: s.name, untracked: true });
+      return json({ site: s.name, ...(await report(env, s.id, days)) });
     }
     if (route === 'GET /approvals') {
       if (!can(user.role, 'popup.publish')) return fail(403, 'Only the owner and admins can approve.');

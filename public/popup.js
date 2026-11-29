@@ -28,19 +28,27 @@
     '.dnp-label{display:flex;align-items:center;gap:8px;margin:0 26px 6px 0;font:italic 600 10.5px/1.3 Inter,system-ui,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:#111}' +
     '.dnp-label::before{content:"";flex:none;width:7px;height:7px;background:#eb2323}' +
     '.dnp-label + .dnp-title{margin-right:0}' +
-    '.dnp-wide{display:grid;grid-template-columns:minmax(0,1fr) 38%;width:480px;border-radius:0}' +
+    '.dnp-wide{display:grid;grid-template-columns:minmax(0,1fr) 38%;width:500px;right:112px;border-radius:0}' +
     '.dnp-wide .dnp-note{grid-column:1/-1}' +
-    '.dnp-wide .dnp-x{border-radius:0}' +
-    '.dnp-wide .dnp-img{order:2;width:100%;height:100%;min-height:150px;aspect-ratio:auto}' +
-    '.dnp-wide .dnp-body{order:1;padding:14px 16px 14px;border-top:0;border-left:3px solid #eb2323}' +
-    '.dnp-wide .dnp-title{font-size:19px;margin-right:0}' +
-    '.dnp-wide .dnp-text{font-size:12px;line-height:1.5;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:5;overflow:hidden}' +
-    '.dnp-wide .dnp-btn{min-height:36px;margin-top:12px;padding:9px 20px;border-radius:0;background:#eb2323;color:#fff;font-size:11.5px;box-shadow:0 2px 0 #a51414;transition:background-color .2s ease,transform .1s ease,box-shadow .1s ease}' +
+    '.dnp-wide .dnp-x{top:8px;right:8px;border-radius:0}' +
+    '.dnp-main{order:1;display:flex;flex-direction:column;min-width:0;border-left:3px solid #eb2323}' +
+    '.dnp-head{display:flex;align-items:center;justify-content:flex-start;gap:9px;margin:0;padding:10px 16px;background:#fff;color:#111;border-bottom:1px solid #e3e3e3;font:600 10.5px/1.2 Inter,system-ui,sans-serif;letter-spacing:.14em;text-transform:uppercase}' +
+    '.dnp-wide.dnp-pinned{position:absolute;z-index:3;top:100px;right:20px;bottom:auto;width:min(500px,calc(100% - 40px))}' +
+    '@media (min-width:1100px){.dnp-wide.dnp-pinned{top:auto;bottom:56px;right:max(32px,calc((100vw - 1320px)/2));width:500px}}' +
+    '.dnp-dot{position:relative;flex:none;width:8px;height:8px;border-radius:50%;background:#ff3b30;animation:dnp-ping 1.8s ease-out infinite}' +
+    '@keyframes dnp-ping{0%{box-shadow:0 0 0 0 rgba(255,59,48,.65)}70%{box-shadow:0 0 0 8px rgba(255,59,48,0)}100%{box-shadow:0 0 0 0 rgba(255,59,48,0)}}' +
+    '.dnp-wide .dnp-img{order:2;width:100%;height:100%;min-height:210px;aspect-ratio:auto}' +
+    '.dnp-wide .dnp-body{flex:1;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;padding:18px 18px 20px;border-top:0}' +
+    '.dnp-wide .dnp-title{font-size:21px;margin-right:0}' +
+    '.dnp-wide .dnp-text{font-size:12.5px;line-height:1.55;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:6;overflow:hidden}' +
+    '.dnp-wide .dnp-btn{align-self:center;width:auto;min-height:32px;margin-top:12px;padding:8px 16px;border-radius:0;background:#eb2323;color:#fff;font-size:11.5px;box-shadow:0 2px 0 #a51414;transition:background-color .2s ease,transform .1s ease,box-shadow .1s ease}' +
     '.dnp-wide .dnp-btn:hover,.dnp-wide .dnp-btn:focus-visible{background:#c81a1a;color:#fff;text-decoration:none}' +
     '.dnp-wide .dnp-btn:active{transform:translateY(2px);box-shadow:none}' +
     '.dnp-wide:not(:has(.dnp-img)){display:block;width:360px}' +
-    '@media (max-width:600px){.dnp-card{left:12px;right:12px;bottom:12px;width:auto;max-width:none}.dnp-wide .dnp-img{min-height:120px}.dnp-wide .dnp-text{-webkit-line-clamp:3}}' +
-    '@media (prefers-reduced-motion:reduce){.dnp-card{transition:none}}';
+    '.dnp-strip{padding:16px 12px 6px;background:#0b0b0b}' +
+    '.dnp-wide.dnp-pinned.dnp-below{position:relative;left:auto;right:auto;top:auto;bottom:auto;width:auto;max-width:none;z-index:auto}' +
+    '@media (max-width:600px){.dnp-card,.dnp-wide{left:12px;right:12px;bottom:12px;width:auto;max-width:none}.dnp-wide.dnp-pinned{left:12px;right:12px;top:92px;bottom:auto;width:auto}.dnp-wide .dnp-img{min-height:150px}.dnp-wide .dnp-text{-webkit-line-clamp:3}}' +
+    '@media (prefers-reduced-motion:reduce){.dnp-card{transition:none}.dnp-dot{animation:none}}';
 
   function el(tag, cls, text) {
     var e = document.createElement(tag);
@@ -66,7 +74,26 @@
     card.setAttribute('role', 'region');
     card.setAttribute('aria-label', 'Announcement');
 
+    var wide = p.layout === 'wide';
+    /* On the Dnamo FC home page the wide card is part of the hero: it sits over the hero, scrolls away with it
+       and has no close button. On every other page it floats in the corner and can be closed. */
+    var pin = wide && !opts.preview ? document.querySelector('.hero2') : null;
+    if (pin) card.classList.add('dnp-pinned');
+    /* On a phone the card would cover the hero photo, so it sits just below the hero instead */
+    var below = !!pin && window.matchMedia('(max-width: 600px)').matches;
+    if (below) card.classList.add('dnp-below');
     if (opts.preview) card.appendChild(el('p', 'dnp-note', 'Preview'));
+    /* The wide card opens with a small notification bar: a pulsing dot and "Upcoming event" (or the pop-up's own label) */
+    /* The bar and the text share one column; the photo runs the full height of the card beside it */
+    var holder = card;
+    if (wide) {
+      holder = el('div', 'dnp-main');
+      var head = el('div', 'dnp-head');
+      head.appendChild(el('span', 'dnp-dot'));
+      head.appendChild(el('span', '', p.label || 'Upcoming event'));
+      holder.appendChild(head);
+      card.appendChild(holder);
+    }
     if (p.image) {
       var img = el('img', 'dnp-img');
       img.src = p.image;
@@ -74,7 +101,7 @@
       card.appendChild(img);
     }
     var body = el('div', 'dnp-body');
-    if (p.label) body.appendChild(el('p', 'dnp-label', p.label));
+    if (p.label && !wide) body.appendChild(el('p', 'dnp-label', p.label));
     body.appendChild(el('h2', 'dnp-title', p.title));
     String(p.text || '').split(/\n+/).forEach(function (line) {
       if (line.trim()) body.appendChild(el('p', 'dnp-text', line.trim()));
@@ -84,10 +111,10 @@
       a.href = p.button.href;
       if (/^https?:/i.test(p.button.href)) { a.target = '_blank'; a.rel = 'noopener'; }
       if (opts.preview) a.addEventListener('click', function (e) { e.preventDefault(); });
-      else a.addEventListener('click', function () { close(); });
+      else if (!pin) a.addEventListener('click', function () { close(); });
       body.appendChild(a);
     }
-    card.appendChild(body);
+    holder.appendChild(body);
 
     var x = el('button', 'dnp-x');
     x.type = 'button';
@@ -103,7 +130,7 @@
     path.setAttribute('d', 'M3 3l10 10M13 3L3 13');
     svg.appendChild(path);
     x.appendChild(svg);
-    card.appendChild(x);
+    if (!pin) card.appendChild(x);
 
     function close() {
       if (open !== close) return;
@@ -113,10 +140,15 @@
     }
     function keys(e) { if (e.key === 'Escape') close(); }
     x.addEventListener('click', close);
-    document.addEventListener('keydown', keys);
+    if (!pin) document.addEventListener('keydown', keys);
 
     open = close;
-    document.body.appendChild(card);
+    if (below) {
+      var strip = el('div', 'dnp-strip');
+      strip.appendChild(card);
+      var band = pin.closest('section') || pin;
+      band.parentNode.insertBefore(strip, band.nextSibling);
+    } else (pin || document.body).appendChild(card);
     card.offsetWidth;                 // start the slide from the hidden state
     card.classList.add('dnp-in');
     return close;
@@ -148,7 +180,10 @@
   if (store) { try { list = JSON.parse(store.textContent) || []; } catch (e) {} }
   var begin = function () {
     // One pop-up per page view: the newest one this visitor has not used up.
-    var next = list.filter(function (p) { return !seen(p); })[0];
+    // On the Dnamo FC home page the wide card stays with the hero, so it shows every time.
+    var onHero = !!document.querySelector('.hero2');
+    var pinned = onHero ? list.filter(function (p) { return p.layout === 'wide'; })[0] : null;
+    var next = pinned || list.filter(function (p) { return !seen(p); })[0];
     if (!next) return;
     var tries = 0;
     (function start() {
@@ -159,8 +194,10 @@
         return;
       }
       setTimeout(function () {
-        if (seen(next)) return;           // shown meanwhile in another tab
-        mark(next);
+        if (!pinned) {
+          if (seen(next)) return;         // shown meanwhile in another tab
+          mark(next);
+        }
         show(next);
       }, Math.max(0, Number(next.delay) || 0) * 1000 + (tries ? 700 : 400));
     })();

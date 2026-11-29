@@ -39,16 +39,23 @@
     '@keyframes dnp-ping{0%{box-shadow:0 0 0 0 rgba(255,59,48,.65)}70%{box-shadow:0 0 0 8px rgba(255,59,48,0)}100%{box-shadow:0 0 0 0 rgba(255,59,48,0)}}' +
     '.dnp-wide .dnp-img{order:2;width:100%;height:100%;min-height:210px;aspect-ratio:auto}' +
     '.dnp-wide .dnp-body{flex:1;display:flex;flex-direction:column;justify-content:center;align-items:stretch;text-align:left;padding:18px 18px 20px;border-top:0}' +
-    '.dnp-wide .dnp-title{font-size:21px;margin-right:0;text-align:center}' +
+    '.dnp-wide .dnp-title{font-size:21px;margin-right:0;text-align:left}' +
     '.dnp-wide .dnp-text{font-size:12.5px;line-height:1.55;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:6;overflow:hidden}' +
-    '.dnp-wide .dnp-btn{align-self:center;width:auto;min-height:32px;margin-top:12px;padding:8px 16px;border-radius:0;background:#eb2323;color:#fff;font-size:11.5px;box-shadow:0 2px 0 #a51414;transition:background-color .2s ease,transform .1s ease,box-shadow .1s ease}' +
+    '.dnp-wide .dnp-btn{align-self:flex-start;width:auto;min-height:32px;margin-top:12px;padding:8px 16px;border-radius:0;background:#eb2323;color:#fff;font-size:11.5px;box-shadow:0 2px 0 #a51414;transition:background-color .2s ease,transform .1s ease,box-shadow .1s ease}' +
     '.dnp-wide .dnp-btn:hover,.dnp-wide .dnp-btn:focus-visible{background:#c81a1a;color:#fff;text-decoration:none}' +
     '.dnp-wide .dnp-btn:active{transform:translateY(2px);box-shadow:none}' +
     '.dnp-wide:not(:has(.dnp-img)){display:block;width:360px}' +
     '.dnp-strip{padding:16px 12px 6px;background:#0b0b0b}' +
     '.dnp-wide.dnp-pinned.dnp-below{position:relative;left:auto;right:auto;top:auto;bottom:auto;width:auto;max-width:640px;margin:0 auto;z-index:auto}' +
     '@media (max-width:600px){.dnp-card,.dnp-wide{left:12px;right:12px;bottom:12px;width:auto;max-width:none}.dnp-wide.dnp-pinned{left:12px;right:12px;top:92px;bottom:auto;width:auto}.dnp-wide .dnp-img{min-height:150px}.dnp-wide .dnp-text{-webkit-line-clamp:3}}' +
-    '@media (prefers-reduced-motion:reduce){.dnp-card{transition:none}.dnp-dot{animation:none}}';
+    '.dnp-pips{display:flex;align-items:center;gap:8px;padding:2px 18px 14px}' +
+    '.dnp-pip{position:relative;width:8px;height:8px;margin:0;padding:0;border:0;border-radius:50%;background:#c4c4c4;cursor:pointer;transition:background-color .2s ease,transform .2s ease}' +
+    '.dnp-pip::before{content:"";position:absolute;inset:-7px}' +
+    '.dnp-pip:hover{background:#8c8c8c}' +
+    '.dnp-pip[aria-current="true"]{background:#eb2323;transform:scale(1.25)}' +
+    '@keyframes dnp-fade{from{opacity:0}to{opacity:1}}' +
+    '.dnp-main,.dnp-card>.dnp-img,.dnp-card>.dnp-body{animation:dnp-fade .45s ease}' +
+    '@media (prefers-reduced-motion:reduce){.dnp-card{transition:none}.dnp-dot{animation:none}.dnp-main,.dnp-card>.dnp-img,.dnp-card>.dnp-body{animation:none}}';
 
   function el(tag, cls, text) {
     var e = document.createElement(tag);
@@ -59,9 +66,14 @@
 
   var open = null;   // closes the pop-up that is showing
 
-  /* Show one pop-up. opts.preview adds a "Preview" strip and keeps the button from leaving the page. */
-  function show(p, opts) {
+  /* Show a pop-up, or several that are live at the same time: opts.items is the whole set, all in the shape of the
+     first. With more than one, small circles appear and the card moves to the next one every 5 seconds (it waits
+     while the pointer is on it); with just one, nothing extra is drawn.
+     opts.preview adds a "Preview" strip and keeps the button from leaving the page. */
+  function show(first, opts) {
     opts = opts || {};
+    var items = opts.items && opts.items.length ? opts.items : [first];
+    var many = items.length > 1;
     if (open) open();
     if (!document.getElementById('dnp-css')) {
       var st = el('style');
@@ -70,11 +82,11 @@
       document.head.appendChild(st);
     }
 
-    var card = el('aside', 'dnp-card' + (p.layout === 'wide' ? ' dnp-wide' : ''));
+    var wide = first.layout === 'wide';
+    var card = el('aside', 'dnp-card' + (wide ? ' dnp-wide' : ''));
     card.setAttribute('role', 'region');
     card.setAttribute('aria-label', 'Announcement');
 
-    var wide = p.layout === 'wide';
     /* On the Dnamo FC home page the wide card is part of the hero: it sits over the hero, scrolls away with it
        and has no close button. On every other page it floats in the corner and can be closed. */
     var pin = wide && !opts.preview ? document.querySelector('.hero2') : null;
@@ -83,38 +95,6 @@
     var below = !!pin && window.matchMedia('(max-width: 1099px)').matches;
     if (below) card.classList.add('dnp-below');
     if (opts.preview) card.appendChild(el('p', 'dnp-note', 'Preview'));
-    /* The wide card opens with a small notification bar: a pulsing dot and "Upcoming event" (or the pop-up's own label) */
-    /* The bar and the text share one column; the photo runs the full height of the card beside it */
-    var holder = card;
-    if (wide) {
-      holder = el('div', 'dnp-main');
-      var head = el('div', 'dnp-head');
-      head.appendChild(el('span', 'dnp-dot'));
-      head.appendChild(el('span', '', p.label || 'Upcoming event'));
-      holder.appendChild(head);
-      card.appendChild(holder);
-    }
-    if (p.image) {
-      var img = el('img', 'dnp-img');
-      img.src = p.image;
-      img.alt = '';
-      card.appendChild(img);
-    }
-    var body = el('div', 'dnp-body');
-    if (p.label && !wide) body.appendChild(el('p', 'dnp-label', p.label));
-    body.appendChild(el('h2', 'dnp-title', p.title));
-    String(p.text || '').split(/\n+/).forEach(function (line) {
-      if (line.trim()) body.appendChild(el('p', 'dnp-text', line.trim()));
-    });
-    if (p.button && p.button.label) {
-      var a = el('a', 'dnp-btn', p.button.label);
-      a.href = p.button.href;
-      if (/^https?:/i.test(p.button.href)) { a.target = '_blank'; a.rel = 'noopener'; }
-      if (opts.preview) a.addEventListener('click', function (e) { e.preventDefault(); });
-      else if (!pin) a.addEventListener('click', function () { close(); });
-      body.appendChild(a);
-    }
-    holder.appendChild(body);
 
     var x = el('button', 'dnp-x');
     x.type = 'button';
@@ -132,9 +112,86 @@
     x.appendChild(svg);
     if (!pin) card.appendChild(x);
 
+    var cur = 0, minH = 0, timer = null, hold = false;
+
+    /* Draw the content of one pop-up: its notification bar, photo, text, button and, for a set, the circles */
+    function fill(i) {
+      var p = items[i];
+      [].slice.call(card.children).forEach(function (c) { if (c !== x && c.className !== 'dnp-note') c.remove(); });
+      /* The bar and the text share one column; the photo runs the full height of the card beside it */
+      var holder = card;
+      if (wide) {
+        holder = el('div', 'dnp-main');
+        var head = el('div', 'dnp-head');
+        head.appendChild(el('span', 'dnp-dot'));
+        head.appendChild(el('span', '', p.label || 'Upcoming event'));
+        holder.appendChild(head);
+        card.appendChild(holder);
+      }
+      if (p.image) {
+        var img = el('img', 'dnp-img');
+        img.src = p.image;
+        img.alt = '';
+        card.appendChild(img);
+      }
+      var body = el('div', 'dnp-body');
+      if (p.label && !wide) body.appendChild(el('p', 'dnp-label', p.label));
+      body.appendChild(el('h2', 'dnp-title', p.title));
+      String(p.text || '').split(/\n+/).forEach(function (line) {
+        if (line.trim()) body.appendChild(el('p', 'dnp-text', line.trim()));
+      });
+      if (p.button && p.button.label) {
+        var a = el('a', 'dnp-btn', p.button.label);
+        a.href = p.button.href;
+        if (/^https?:/i.test(p.button.href)) { a.target = '_blank'; a.rel = 'noopener'; }
+        if (opts.preview) a.addEventListener('click', function (e) { e.preventDefault(); });
+        else if (!pin) a.addEventListener('click', function () { close(); });
+        body.appendChild(a);
+      }
+      holder.appendChild(body);
+      if (many) {
+        var pips = el('div', 'dnp-pips');
+        items.forEach(function (q, k) {
+          var b = el('button', 'dnp-pip');
+          b.type = 'button';
+          b.setAttribute('aria-label', 'Announcement ' + (k + 1) + ' of ' + items.length);
+          if (k === i) b.setAttribute('aria-current', 'true');
+          b.addEventListener('click', function () { go(k); schedule(); });
+          pips.appendChild(b);
+        });
+        holder.appendChild(pips);
+      }
+    }
+    function go(i) {
+      cur = i;
+      if (!pin && !opts.preview) mark(items[i]);
+      fill(i);
+      // The card never gets shorter than its tallest pop-up so far, so it does not jump about as it changes
+      if (card.isConnected) {
+        var h = card.offsetHeight;
+        if (h > minH) minH = h;
+        card.style.minHeight = minH + 'px';
+      }
+    }
+    var still = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    function schedule() {
+      clearInterval(timer);
+      timer = null;
+      if (!many || still) return;
+      timer = setInterval(function () {
+        if (hold || document.hidden) return;
+        go((cur + 1) % items.length);
+      }, 5000);
+    }
+    card.addEventListener('mouseenter', function () { hold = true; });
+    card.addEventListener('mouseleave', function () { hold = false; });
+    card.addEventListener('focusin', function () { hold = true; });
+    card.addEventListener('focusout', function () { hold = false; });
+
     function close() {
       if (open !== close) return;
       open = null;
+      clearInterval(timer);
       document.removeEventListener('keydown', keys);
       card.remove();
     }
@@ -149,8 +206,10 @@
       var band = pin.closest('section') || pin;
       band.parentNode.insertBefore(strip, band.nextSibling);
     } else (pin || document.body).appendChild(card);
+    go(0);
     card.offsetWidth;                 // start the slide from the hidden state
     card.classList.add('dnp-in');
+    schedule();
     return close;
   }
 
@@ -179,12 +238,14 @@
   var list = Array.isArray(window.DnamoPopups) ? window.DnamoPopups : [];
   if (store) { try { list = JSON.parse(store.textContent) || []; } catch (e) {} }
   var begin = function () {
-    // One pop-up per page view: the newest one this visitor has not used up.
-    // On the Dnamo FC home page the wide card stays with the hero, so it shows every time.
+    // The pop-ups live at the same time form one set (they are cycled by show). On the Dnamo FC home page the wide
+    // ones stay with the hero, so they show every time; elsewhere only the ones this visitor has not used up.
     var onHero = !!document.querySelector('.hero2');
-    var pinned = onHero ? list.filter(function (p) { return p.layout === 'wide'; })[0] : null;
-    var next = pinned || list.filter(function (p) { return !seen(p); })[0];
-    if (!next) return;
+    var set = onHero ? list.filter(function (p) { return p.layout === 'wide'; }) : list.filter(function (p) { return !seen(p); });
+    // One shape per set: the newest pop-up decides
+    if (set.length) set = set.filter(function (p) { return p.layout === set[0].layout; });
+    if (!set.length) return;
+    var next = set[0];
     var tries = 0;
     (function start() {
       // On phones the site opens with a logo screen; wait for it to clear first.
@@ -194,11 +255,8 @@
         return;
       }
       setTimeout(function () {
-        if (!pinned) {
-          if (seen(next)) return;         // shown meanwhile in another tab
-          mark(next);
-        }
-        show(next);
+        if (!onHero && seen(next)) return;   // shown meanwhile in another tab
+        show(next, { items: set });
       }, Math.max(0, Number(next.delay) || 0) * 1000 + (tries ? 700 : 400));
     })();
   };

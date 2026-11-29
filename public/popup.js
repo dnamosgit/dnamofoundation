@@ -34,7 +34,8 @@
     '.dnp-main{order:1;display:flex;flex-direction:column;min-width:0;border-left:3px solid #eb2323}' +
     '.dnp-head{display:flex;align-items:center;justify-content:flex-start;gap:9px;margin:0;padding:10px 16px;background:#fff;color:#111;font:600 10.5px/1.2 Inter,system-ui,sans-serif;letter-spacing:.14em;text-transform:uppercase}' +
     '.dnp-wide.dnp-pinned{position:absolute;z-index:3;top:100px;right:20px;bottom:auto;width:min(500px,calc(100% - 40px))}' +
-    '@media (min-width:1100px){.dnp-wide.dnp-pinned{top:auto;bottom:56px;right:68px;width:500px}}' +
+    '@media (min-width:1100px){.dnp-wide.dnp-pinned{top:auto;bottom:104px;right:104px;width:500px}}' +
+    '.dnp-noimg .dnp-head{justify-content:center}' +
     '.dnp-dot{position:relative;flex:none;width:8px;height:8px;border-radius:50%;background:#ff3b30;animation:dnp-ping 1.8s ease-out infinite}' +
     '@keyframes dnp-ping{0%{box-shadow:0 0 0 0 rgba(255,59,48,.65)}70%{box-shadow:0 0 0 8px rgba(255,59,48,0)}100%{box-shadow:0 0 0 0 rgba(255,59,48,0)}}' +
     '.dnp-wide .dnp-img{order:2;width:100%;height:100%;min-height:210px;aspect-ratio:auto}' +
@@ -75,6 +76,7 @@
     card.setAttribute('aria-label', 'Announcement');
 
     var wide = p.layout === 'wide';
+    if (wide && !p.image) card.classList.add('dnp-noimg');
     /* On the Dnamo FC home page the wide card is part of the hero: it sits over the hero, scrolls away with it
        and has no close button. On every other page it floats in the corner and can be closed. */
     var pin = wide && !opts.preview ? document.querySelector('.hero2') : null;

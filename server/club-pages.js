@@ -36,6 +36,14 @@ const withLicense = (m) => {
   return { ...m, role, license: rest.join(' · ') };
 };
 
+// The heading, text, points, table and buttons of one section
+function sectionInner(s) {
+  let inner = s.title ? `<h2 class="h">${esc(s.title)}</h2>` : '';
+  if (s.text.length) inner += '<div class="prose">' + s.text.map((x) => `<p>${rich(x)}</p>`).join('') + '</div>';
+  if (s.points.length) inner += '<ul class="goals">' + s.points.map((x) => `<li>${rich(x)}</li>`).join('') + '</ul>';
+  return inner + rows(s.rows) + buttons(s.buttons);
+}
+
 // The inner HTML of <main> for one page. all holds every page's content plus the home page's.
 // live holds what is fetched at the moment a page is asked for: { instagram: [{ img, href, alt }] }.
 export function pageMain(slug, all, live) {
@@ -64,12 +72,20 @@ export function pageMain(slug, all, live) {
     out += '</nav>\n</section>\n';
   }
 
+  // When an introduction has a photo beside it and the first section is a table (age groups, fees),
+  // the table moves up under the introduction text, so the photo sits beside both and no space is left empty.
+  const first = p.sections[0];
+  const merged = !!(p.sidePhoto && first && !first.highlight && !first.photo && first.rows.length >= 3);
+  const sections = merged ? p.sections.slice(1) : p.sections;
+
   // The introduction: quick facts, text and buttons, with a photo beside them
   if (p.facts.length || p.body.length || p.buttons.length || p.sidePhoto) {
-    out += `<section class="w ${p.sidePhoto ? 'split2 ' : ''}club-top">\n  <div>`;
+    out += `<section class="w ${p.sidePhoto ? 'split2 ' : ''}club-top${merged ? ' merged' : ''}">\n  <div>`;
     if (p.facts.length) out += '<dl class="facts">' + p.facts.map((f) => `<div><dt>${esc(f.label)}</dt><dd>${esc(f.value)}</dd></div>`).join('') + '</dl>';
     if (p.body.length) out += '<div class="prose">' + p.body.map((x) => `<p>${rich(x)}</p>`).join('') + '</div>';
-    out += buttons(p.buttons) + '</div>';
+    out += buttons(p.buttons);
+    if (merged) out += '<div class="club-sec merged">' + sectionInner(first) + '</div>';
+    out += '</div>';
     if (p.sidePhoto) out += `\n  <img class="shot" src="${esc(p.sidePhoto)}" alt="" width="2000" height="1125" loading="lazy">`;
     out += '\n</section>\n';
   }
@@ -94,11 +110,8 @@ export function pageMain(slug, all, live) {
   }
 
   let flip = false;
-  for (const s of p.sections) {
-    let inner = s.title ? `<h2 class="h">${esc(s.title)}</h2>` : '';
-    if (s.text.length) inner += '<div class="prose">' + s.text.map((x) => `<p>${rich(x)}</p>`).join('') + '</div>';
-    if (s.points.length) inner += '<ul class="goals">' + s.points.map((x) => `<li>${rich(x)}</li>`).join('') + '</ul>';
-    inner += rows(s.rows) + buttons(s.buttons);
+  for (const s of sections) {
+    let inner = sectionInner(s);
     // A call to action stands apart: large and centred on its own dark band
     if (s.highlight) {
       out += `<section class="club-cta"><div class="w">${inner}</div></section>\n`;

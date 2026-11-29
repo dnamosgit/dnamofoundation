@@ -106,21 +106,45 @@
 
   /* ---------- The app ---------- */
 
+  /* Menu icons (24-grid line drawings) */
+  var ICONS = {
+    home: 'M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10',
+    chart: 'M4 20V5M4 20h16M8 16v-4M12 16V8M16 16v-6',
+    page: 'M6 3h8l5 5v13H6zM14 3v5h5M9 13h7M9 17h7',
+    person: 'M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM5 21c0-4 3-6 7-6s7 2 7 6',
+    image: 'M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15 9h.01',
+    mega: 'M3 11v3h4l8 4V7L7 11zM18 9a4 4 0 0 1 0 6',
+    cam: 'M5 5h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zM12 16a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM17 8.5h.01',
+    check: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM8 12l3 3 5-6',
+    layout: 'M4 5h16v14H4zM4 10h16M10 10v9',
+    gear: 'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2',
+    users: 'M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3 20c0-3 3-5 6-5s6 2 6 5M17 8a3 3 0 0 1 0 6M21 20c0-2-1.5-3.6-4-4.4',
+    log: 'M12 7v5l3 2M4 12a8 8 0 1 0 2.5-5.8M4 4v4h4',
+    globe: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM3 12h18M12 3c2.5 2.5 3.5 5.5 3.5 9S14.5 18.5 12 21c-2.5-2.5-3.5-5.5-3.5-9S9.5 5.5 12 3z',
+    grid: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
+    shield: 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z'
+  };
+  var GROUP_ICONS = { Workspace: 'grid', Administration: 'shield' };
+  function icon(name) {
+    return svg('svg', { width: 18, height: 18, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 1.8, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' },
+      svg('path', { d: ICONS[name] || ICONS.grid }));
+  }
+
   var SECTIONS = [
-    { id: 'overview', label: 'Home', group: 'Workspace' },
-    { id: 'analytics', label: 'Analytics', group: 'Workspace', perm: 'analytics.view', full: true },
-    { id: 'pages', label: 'Page content', full: true, group: 'Workspace', perm: 'content.edit' },
-    { id: 'coaches', label: 'Coaches', club: true, group: 'Workspace', perm: 'content.edit' },
-    { id: 'photos', label: 'Photos and banners', full: true, group: 'Workspace', perm: 'content.photos' },
-    { id: 'popups', label: 'Pop-ups', group: 'Workspace' },
-    { id: 'social', label: 'Social media', group: 'Workspace' },
-    { id: 'approvals', label: 'Approvals', group: 'Workspace', perm: 'popup.publish' },
-    { id: 'chrome', label: 'Header & footer', full: true, group: 'Workspace', perm: 'content.edit' },
-    { id: 'identity', label: 'Site settings', full: true, group: 'Workspace', perm: 'content.edit' },
-    { id: 'admins', label: 'Users and roles', perm: 'users.manage', group: 'Administration' },
-    { id: 'audit', label: 'Audit log', perm: 'audit.view', group: 'Administration' },
-    { id: 'sites', label: 'Sites and domains', perm: 'sites.manage', group: 'Administration' },
-    { id: 'account', label: 'My account', group: 'Administration' }
+    { id: 'overview', icon: 'home', label: 'Home', group: 'Workspace' },
+    { id: 'analytics', icon: 'chart', label: 'Analytics', group: 'Workspace', perm: 'analytics.view', full: true },
+    { id: 'pages', icon: 'page', label: 'Page content', full: true, group: 'Workspace', perm: 'content.edit' },
+    { id: 'coaches', icon: 'person', label: 'Coaches', club: true, group: 'Workspace', perm: 'content.edit' },
+    { id: 'photos', icon: 'image', label: 'Photos and banners', full: true, group: 'Workspace', perm: 'content.photos' },
+    { id: 'popups', icon: 'mega', label: 'Pop-ups', group: 'Workspace' },
+    { id: 'social', icon: 'cam', label: 'Social media', group: 'Workspace' },
+    { id: 'approvals', icon: 'check', label: 'Approvals', group: 'Workspace', perm: 'popup.publish' },
+    { id: 'chrome', icon: 'layout', label: 'Header & footer', full: true, group: 'Workspace', perm: 'content.edit' },
+    { id: 'identity', icon: 'gear', label: 'Site settings', full: true, group: 'Workspace', perm: 'content.edit' },
+    { id: 'admins', icon: 'users', label: 'Users and roles', perm: 'users.manage', group: 'Administration' },
+    { id: 'audit', icon: 'log', label: 'Audit log', perm: 'audit.view', group: 'Administration' },
+    { id: 'sites', icon: 'globe', label: 'Sites and domains', perm: 'sites.manage', group: 'Administration' },
+    { id: 'account', icon: 'person', label: 'My account', group: 'Administration' }
   ];
   /* A site hosted here can be edited in full; one hosted elsewhere has pop-ups only. What each person sees follows their role (the server checks it again on every request). */
   var isFull = function () { return site.kind === 'full'; };
@@ -173,9 +197,9 @@
     var side = h('nav', { class: 'side', 'aria-label': 'Admin sections' });
     var group = '';
     SECTIONS.filter(allowed).forEach(function (s) {
-      if (s.group && s.group !== group) side.appendChild(h('p', { class: 'side-label' }, s.group));
+      if (s.group && s.group !== group) side.appendChild(h('p', { class: 'side-label' }, icon(GROUP_ICONS[s.group]), s.group));
       group = s.group || '';
-      side.appendChild(h('button', { type: 'button', 'data-section': s.id, onclick: function () { go(s.id); } }, s.label));
+      side.appendChild(h('button', { type: 'button', 'data-section': s.id, onclick: function () { go(s.id); } }, icon(s.icon), h('span', {}, s.label)));
     });
 
     mainEl = h('main', { class: 'main' });

@@ -26,6 +26,9 @@
     try { fetch('/_t', { method: 'POST', body: body, keepalive: true, credentials: 'omit' }); } catch (e) { /* ignore */ }
   }
 
+  /* Lets other scripts on the page (the pop-up) report an event; absent when counting is off */
+  window.dnamoTrack = function (data) { send(data); };
+
   send({ t: 'v', r: document.referrer || '', u: q.get('utm_source') || '', k: q.get('utm_campaign') || '', w: window.innerWidth || 0 });
 
   /* How long the page was actually in view, and how far down it was read */

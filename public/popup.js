@@ -113,6 +113,12 @@
     if (!pin) card.appendChild(x);
 
     var cur = 0, minH = 0, timer = null, hold = false;
+    /* Counted by the site's own visitor counting (t.js) when it is there: how often a pop-up is shown and its button clicked. Never in a preview. */
+    var counted = {};
+    function track(kind, p) {
+      if (opts.preview || !window.dnamoTrack) return;
+      try { window.dnamoTrack({ t: 'c', l: kind, x: p.title || '', h: String(p.id || '') }); } catch (e) { /* counting must never break the pop-up */ }
+    }
 
     /* Draw the content of one pop-up: its notification bar, photo, text, button and, for a set, the circles */
     function fill(i) {
@@ -144,11 +150,13 @@
         var a = el('a', 'dnp-btn', p.button.label);
         a.href = p.button.href;
         if (/^https?:/i.test(p.button.href)) { a.target = '_blank'; a.rel = 'noopener'; }
+        a.addEventListener('click', function () { track('popup_click', p); });
         if (opts.preview) a.addEventListener('click', function (e) { e.preventDefault(); });
         else if (!pin) a.addEventListener('click', function () { close(); });
         body.appendChild(a);
       }
       holder.appendChild(body);
+      if (!counted[i]) { counted[i] = 1; track('popup_view', p); }
       if (many) {
         var pips = el('div', 'dnp-pips');
         items.forEach(function (q, k) {

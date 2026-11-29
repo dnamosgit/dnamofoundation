@@ -14,7 +14,7 @@ import {
 } from './popups.js';
 import { CATEGORIES, anonymous, audit, auditCsv, auditEntry, auditStats, listAudit, verifyAudit } from './audit.js';
 import { MATRIX, ROLES, can, permissionsFor, roleLabel } from './roles.js';
-import { RANGES, report } from './analytics.js';
+import { RANGES, report, reportCsv } from './analytics.js';
 import { homeReport } from './overview.js';
 import { socialStatus } from './social.js';
 import { checkCode, useRecoveryCode } from './totp.js';
@@ -234,6 +234,14 @@ export async function handleAdmin(context, base, sub) {
     }
     // What the signed-in person changed lately (everyone can see their own)
     if (route === 'GET /activity') return json({ entries: await listAudit(env, { actor: user.id, limit: 8 }) });
+    if (route === 'GET /analytics/export') {
+      if (!can(user.role, 'analytics.view')) return fail(403, 'Only the owner and admins can see analytics.');
+      const asked = Number(url.searchParams.get('days'));
+      const sid = Number(url.searchParams.get('site'));
+      if (!(await env.DB.prepare("SELECT 1 FROM sites WHERE id = ? AND kind = 'full'").bind(sid).first())) return fail(404, 'That site does not exist.');
+      await audit(env, user, ip, { action: 'analytics.export', category: 'Export', siteId: sid, summary: 'Downloaded the analytics report' });
+      return new Response(await reportCsv(env, sid, RANGES.includes(asked) ? asked : 30), { headers: { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="dnamo-analytics.csv"', ...SECURITY } });
+    }
     if (route === 'GET /analytics') {
       if (!can(user.role, 'analytics.view')) return fail(403, 'Only the owner and admins can see analytics.');
       const asked = Number(url.searchParams.get('days'));
@@ -244,7 +252,7 @@ export async function handleAdmin(context, base, sub) {
       return json({ site: s.name, ...(await report(env, s.id, days)) });
     }
     if (route === 'GET /overview') {
-      const s = await env.DB.prepare('SELECT id, name, kind FROM sites WHERE id = ?').bind(Number(url.searchParams.get('site'))).first();
+      const s = await env.DB.prepare('SELECT id, name, kind, template FROM sites WHERE id = ?').bind(Number(url.searchParams.get('site'))).first();
       if (!s) return fail(404, 'That site does not exist.');
       return json(await homeReport(env, user, s));
     }

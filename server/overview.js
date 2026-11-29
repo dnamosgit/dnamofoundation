@@ -1,5 +1,8 @@
 // What the admin home shows: this week's numbers, what needs attention, and recent activity.
-import { totals } from './analytics.js';
+import { popupTotals, totals } from './analytics.js';
+import { holidaySchedule } from './holidays.js';
+import { socialStatus } from './social.js';
+import { templateFor } from './templates.js';
 import { now } from './auth.js';
 import { listAudit } from './audit.js';
 import { pendingPopups } from './popups.js';
@@ -10,7 +13,7 @@ const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 export async function homeReport(env, user, site) {
   const t = now();
   const staff = can(user.role, 'popup.publish');
-  const out = { staff, attention: [], week: null, activity: [] };
+  const out = { staff, attention: [], week: null, activity: [], holidays: holidaySchedule(t) };
   const todo = (level, title, note, go, cta) => out.attention.push({ level, title, note, go, cta });
 
   if (staff) {
@@ -18,7 +21,7 @@ export async function homeReport(env, user, site) {
     if (site.kind === 'full') {
       const cur = await totals(env, site.id, t - week, t + 1);
       const prev = await totals(env, site.id, t - 2 * week, t - week);
-      out.week = { cur, prev };
+      out.week = { cur, prev, popup: await popupTotals(env, site.id, t - week, t + 1), popupPrev: await popupTotals(env, site.id, t - 2 * week, t - week) };
     }
     const waiting = (await pendingPopups(env)).length;
     out.pending = waiting;
@@ -33,7 +36,17 @@ export async function homeReport(env, user, site) {
     out.activity = await listAudit(env, { limit: 8 });
   } else {
     const mine = (await env.DB.prepare('SELECT COUNT(*) AS n FROM popups WHERE draft IS NOT NULL AND draft_by = ?').bind(user.id).first()).n;
+    out.activity = await listAudit(env, { actor: user.id, limit: 8 });
     if (mine) todo('info', `${plural(mine, 'pop-up draft')} waiting for an admin`, 'They go live once an owner or admin approves them.', 'popups', 'See pop-ups');
+  }
+
+  // The Instagram gallery, when the site is set to show it
+  if (staff && site.kind === 'full' && site.template === 'club') {
+    const ig = await socialStatus(env, site, templateFor(site.template)).catch(() => null);
+    if (ig && ig.source === 'instagram') {
+      if (!ig.connected) todo('act', 'The Instagram gallery is not connected', 'The gallery is set to show Instagram posts, but none have been fetched.', 'social', 'Check connection');
+      else if (ig.checkedAt && t - ig.checkedAt > 3 * 86400) todo('info', 'Instagram posts were last checked ' + Math.floor((t - ig.checkedAt) / 86400) + ' days ago', 'They refresh when people visit. If the site is quiet, check the connection.', 'social', 'Check connection');
+    }
   }
 
   // Pop-ups of this site that start soon or end soon

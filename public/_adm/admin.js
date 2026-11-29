@@ -293,20 +293,22 @@
     var hour = new Date().getHours();
     var greet = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
     var body = h('div', null, h('p', { class: 'muted' }, 'Loading...'));
-    paint(h('h1', {}, greet + ', ' + session.user.name.split(' ')[0]),
-      h('p', { class: 'lead' }, 'You are managing ' + site.name + '. ' + roleName(session.user.role) + ' account.'), body);
+    var head = h('div', { class: 'page-head' }, h('div', {}, h('h1', {}, greet + ', ' + session.user.name.split(' ')[0]),
+      h('p', { class: 'lead' }, 'You are managing ' + site.name + '. ' + roleName(session.user.role) + ' account.')));
+    paint(head, body);
     api('GET', '/overview?site=' + site.id).then(function (r) {
       if (section !== 'overview') return;
       body.textContent = '';
       var tile = function (label, value, note) { return h('section', { class: 'card kpi' }, h('p', { class: 'muted small' }, label), h('p', { class: 'kpi-n' }, value), note); };
       var tiles = null;
       if (r.week) {
-        var c = r.week.cur, p = r.week.prev;
+        var c = r.week.cur, p = r.week.prev, pu = r.week.popup, pp = r.week.popupPrev;
+        var rate = pu.shown ? Math.round(pu.clicks / pu.shown * 1000) / 10 : 0;
         tiles = h('div', { class: 'cards kpis' },
           tile('Visitors, last 7 days', fmt(c.visitors), delta(c.visitors, p.visitors, true)),
           tile('Page views', fmt(c.views), delta(c.views, p.views, true)),
           tile('Register clicks', fmt(c.registerClicks), delta(c.registerClicks, p.registerClicks, true)),
-          tile('Waiting for approval', fmt(r.pending || 0), h('button', { class: 'linkish', type: 'button', onclick: function () { go('approvals'); } }, 'Open approvals')));
+          tile('Pop-up clicks', fmt(pu.clicks), pu.shown ? h('span', { class: 'delta' }, rate + '% click rate (' + fmt(pu.shown) + ' shown)') : h('span', { class: 'muted small' }, 'No pop-up shown yet')));
       }
       var attention = h('section', { class: 'card' }, h('h2', {}, 'Needs your attention'),
         r.attention.length ? h('div', { class: 'attn' }, r.attention.map(function (a) {
@@ -321,14 +323,39 @@
           h('p', { class: 'muted' }, 'This site is hosted elsewhere. Pop-ups you make here show on it once this line is on its pages:'),
           copyBox(embedCode(site), 2),
           h('div', { class: 'stack' }, h('button', { class: 'btn small', type: 'button', onclick: function () { go('popups'); } }, 'Manage pop-ups')));
-      var feed = r.staff ? h('section', { class: 'card' }, h('h2', {}, 'Recent activity'),
+
+      /* The holiday artwork schedule: what the Dnamo FC site shows on its loading screen and pop-up, by date */
+      var club = session.sites.filter(function (x) { return x.template === 'club'; })[0];
+      var host = club ? String(club.hostnames || '').split(',')[0].trim() : '';
+      var hol = r.holidays;
+      var holiday = h('section', { class: 'card', id: 'holiday-card' }, h('h2', {}, 'Holiday schedule'),
+        h('p', { class: 'muted small' }, 'The Dnamo FC loading screen (phones and tablets) and holiday pop-up (computers) change by date on their own. Today is ' + hol.today + '.'),
+        h('div', { class: 'holidays' }, hol.all.map(function (x, idx) {
+          return h('div', { class: 'holiday' + (x.active ? ' now' : '') + (idx >= 4 ? ' more' : ''), hidden: idx >= 4 },
+            host ? h('img', { src: 'https://' + host + '/images/holiday/ring_' + x.id + '.png', alt: '', loading: 'lazy', width: 36, height: 36 }) : h('span', { class: 'ring' }),
+            h('div', { class: 'holiday-body' }, h('strong', {}, x.name), h('span', { class: 'muted small' }, x.from + ' to ' + x.to)),
+            h('span', { class: 'chip' + (x.active ? ' live' : '') }, x.active ? 'Showing now' : x.inDays === 1 ? 'Tomorrow' : 'In ' + x.inDays + ' days'));
+        })),
+        h('button', { class: 'btn ghost small', type: 'button', onclick: function (e) {
+          var open = e.target.getAttribute('data-open') !== '1';
+          e.target.setAttribute('data-open', open ? '1' : '0');
+          e.target.textContent = open ? 'Show fewer' : 'Show all ' + hol.all.length;
+          [].forEach.call(holiday.querySelectorAll('.holiday.more'), function (el) { el.hidden = !open; });
+        } }, 'Show all ' + hol.all.length),
+        h('p', { class: 'muted small' }, 'To see one on the site, add ?dnamo_holiday=christmas (or another name) to any page address.'));
+
+      var feed = h('section', { class: 'card' }, h('h2', {}, r.staff ? 'Recent activity' : 'Your recent changes'),
         r.activity.length ? h('div', { class: 'feed' }, r.activity.map(function (e) {
           return h('div', { class: 'feed-row' }, h('span', { class: 'avatar' }, initials(e.actorName || e.actorEmail)),
             h('div', { class: 'feed-body' }, h('span', {}, h('strong', {}, e.actorName || e.actorEmail || 'Someone'), ' ' + (e.summary || e.action)),
-              h('span', { class: 'muted small' }, (e.actorRole ? roleName(e.actorRole) + ' · ' : '') + ago(e.at))));
-        })) : h('p', { class: 'muted' }, 'Nothing yet.'),
-        jump('Open the audit log', 'audit')) : null;
-      add(body, [tiles, h('div', { class: 'home-grid' }, attention, quick), feed]);
+              h('span', { class: 'muted small' }, (e.actorRole ? roleName(e.actorRole) + ' \u00b7 ' : '') + ago(e.at))));
+        })) : h('p', { class: 'muted' }, 'Nothing yet. Changes made in the admin appear here.'),
+        jump('Open the audit log', 'audit'));
+      add(body, [tiles, h('div', { class: 'home-grid' }, attention, quick), h('div', { class: 'home-grid even' }, feed, holiday)]);
+      /* Buttons in the page header */
+      if (!head.querySelector('.stack')) add(head, h('div', { class: 'stack', style: 'margin-top:0' },
+        h('button', { class: 'btn ghost', type: 'button', onclick: function () { holiday.scrollIntoView({ behavior: 'smooth', block: 'center' }); } }, 'See holiday schedule'),
+        h('button', { class: 'btn', type: 'button', onclick: function () { go('popups'); } }, 'New pop-up')));
     }).catch(function (err) { body.textContent = ''; add(body, h('p', { class: 'msg' }, err.message)); });
   }
 
@@ -1134,7 +1161,7 @@
   var statsDays = 30;
   var fmt = function (n) { return Number(n || 0).toLocaleString(); };
   var mins = function (s) { s = Math.round(s || 0); return s >= 60 ? Math.floor(s / 60) + 'm ' + two(s % 60) + 's' : s + 's'; };
-  var SRC = { direct: 'Direct (no source)', google: 'Google', bing: 'Bing', duckduckgo: 'DuckDuckGo', yahoo: 'Yahoo', instagram: 'Instagram', facebook: 'Facebook', youtube: 'YouTube', tiktok: 'TikTok', x: 'X', whatsapp: 'WhatsApp' };
+  var SRC = { direct: 'Direct', google: 'Google', bing: 'Bing', duckduckgo: 'DuckDuckGo', yahoo: 'Yahoo', instagram: 'Instagram', facebook: 'Facebook', youtube: 'YouTube', tiktok: 'TikTok', x: 'X', whatsapp: 'WhatsApp' };
   var srcName = function (s) { return SRC[s] || s; };
   var DEV = { phone: 'Phone', tablet: 'Tablet', desktop: 'Computer' };
 
@@ -1175,67 +1202,165 @@
       h('div', { class: 'bars-axis muted small' }, h('span', {}, days[0].day), h('span', {}, 'Page views per day (days are UTC)'), h('span', {}, days[days.length - 1].day)));
   }
 
+  var NS = 'http://www.w3.org/2000/svg';
+  function svg(tag, attrs) {
+    var el = document.createElementNS(NS, tag);
+    Object.keys(attrs || {}).forEach(function (k) { el.setAttribute(k, attrs[k]); });
+    for (var i = 2; i < arguments.length; i++) add(el, arguments[i]);
+    return el;
+  }
+  var clock = function (sec) { sec = Math.round(sec || 0); return Math.floor(sec / 60) + ':' + two(sec % 60); };
+  var pageName = function (p) {
+    if (p === '/') return 'Home';
+    var n = p.replace(/^\//, '').replace(/\.html$/, '').replace(/[-_]/g, ' ');
+    return n.charAt(0).toUpperCase() + n.slice(1);
+  };
+
+  /* Visitors per day: this period as a red line, the one before as a grey dashed line */
+  function lineChart(d) {
+    var W = 760, H = 250, L = 44, R = 12, T = 14, B = 30, n = d.days;
+    var iso = function (ms) { return new Date(ms).toISOString().slice(0, 10); };
+    var cur = [], prev = [], labels = [];
+    var byDay = {}, byPrev = {};
+    d.daily.forEach(function (x) { byDay[x.day] = x.visitors; });
+    d.dailyPrev.forEach(function (x) { byPrev[x.day] = x.visitors; });
+    var i;
+    for (i = n - 1; i >= 0; i--) { var k = iso(Date.now() - i * 86400000); cur.push(byDay[k] || 0); labels.push(k); }
+    for (i = 2 * n - 1; i >= n; i--) prev.push(byPrev[iso(Date.now() - i * 86400000)] || 0);
+    var max = Math.max.apply(null, cur.concat(prev).concat([1]));
+    var step = Math.pow(10, Math.floor(Math.log(max) / Math.LN10));
+    var top = Math.max(4, Math.ceil(max / step) * step);
+    if (top / step < 4) top = step * 4;
+    var x = function (j) { return L + (W - L - R) * (n === 1 ? 0 : j / (n - 1)); };
+    var y = function (v) { return T + (H - T - B) * (1 - v / top); };
+    var line = function (arr) { return arr.map(function (v, j) { return (j ? 'L' : 'M') + x(j).toFixed(1) + ' ' + y(v).toFixed(1); }).join(' '); };
+    var empty = max === 1 && !cur.some(function (v) { return v; }) && !prev.some(function (v) { return v; });
+    var grid = [];
+    for (i = 0; i <= 4; i++) {
+      var gv = top / 4 * i;
+      grid.push(svg('line', { x1: L, x2: W - R, y1: y(gv), y2: y(gv), stroke: '#e5e5ea', 'stroke-width': 1 }));
+      grid.push(svg('text', { x: L - 8, y: y(gv) + 4, 'text-anchor': 'end', 'font-size': 11, fill: '#6e6e73' }, fmt(Math.round(gv))));
+    }
+    var ticks = [0, Math.floor((n - 1) / 2), n - 1].map(function (j, idx) {
+      return svg('text', { x: x(j), y: H - 8, 'text-anchor': idx === 0 ? 'start' : idx === 2 ? 'end' : 'middle', 'font-size': 11, fill: '#6e6e73' }, labels[j].slice(5).replace('-', '/'));
+    });
+    var hits = cur.map(function (v, j) {
+      return svg('rect', { x: x(j) - (W - L - R) / n / 2, y: T, width: (W - L - R) / n, height: H - T - B, fill: 'transparent' }, svg('title', {}, labels[j] + ': ' + v + ' visitors (before: ' + prev[j] + ')'));
+    });
+    var chart = svg('svg', { viewBox: '0 0 ' + W + ' ' + H, class: 'linechart', role: 'img', 'aria-label': 'Visitors per day, this period against the one before' },
+      grid, ticks,
+      empty ? null : svg('path', { d: line(prev), fill: 'none', stroke: '#b0b0b8', 'stroke-width': 2, 'stroke-dasharray': '5 4' }),
+      empty ? null : svg('path', { d: line(cur) + ' L' + x(n - 1) + ' ' + y(0) + ' L' + x(0) + ' ' + y(0) + ' Z', fill: 'rgba(207,71,67,.10)', stroke: 'none' }),
+      empty ? null : svg('path', { d: line(cur), fill: 'none', stroke: '#cf4743', 'stroke-width': 2.4, 'stroke-linejoin': 'round' }),
+      empty ? svg('text', { x: W / 2, y: H / 2, 'text-anchor': 'middle', 'font-size': 14, fill: '#6e6e73' }, 'No visits recorded yet') : null,
+      hits);
+    return h('div', null, h('div', { class: 'legend' },
+      h('span', {}, h('i', { class: 'sw', style: 'background:#cf4743' }), 'This period'),
+      h('span', {}, h('i', { class: 'sw dash' }), 'Previous period')), chart);
+  }
+
+  var SRC_COLORS = ['#cf4743', '#e89a96', '#3a3a3f', '#8e8e93', '#c7c7cc', '#b0b0b8', '#d2d2d7', '#6e6e73'];
+  function donut(rows) {
+    var total = rows.reduce(function (s0, r) { return s0 + r.n; }, 0);
+    var acc = 0;
+    var stops = rows.map(function (r, i) { var p = r.n / total * 100; var o = SRC_COLORS[i % 8] + ' ' + acc.toFixed(2) + '% ' + (acc + p).toFixed(2) + '%'; acc += p; return o; });
+    return h('div', { class: 'donut-wrap' },
+      h('div', { class: 'donut', style: 'background:' + (total ? 'conic-gradient(' + stops.join(',') + ')' : '#e8e8ed') },
+        h('div', { class: 'donut-hole' }, h('strong', {}, fmt(total)), h('span', { class: 'muted small' }, 'Visits'))),
+      h('div', { class: 'legend-col' }, total ? rows.map(function (r, i) {
+        return h('div', { class: 'legend-row' }, h('i', { class: 'sw', style: 'background:' + SRC_COLORS[i % 8] }), h('span', { class: 'hbar-label' }, srcName(r.src)), h('b', {}, Math.round(r.n / total * 100) + '%'));
+      }) : h('p', { class: 'muted small' }, 'Sources appear here once visits are recorded: Google, Instagram, direct and others.')));
+  }
+
   function analytics() {
     paint(h('h1', {}, 'Analytics'), h('p', { class: 'lead' }, 'Loading...'));
     var days = statsDays;
     api('GET', '/analytics?site=' + site.id + '&days=' + days).then(function (d) {
       if (section !== 'analytics') return;
-      var t = d.totals;
+      var t = d.totals, pv = d.previous;
       var tabs = h('div', { class: 'tabs', role: 'tablist' }, [7, 30, 90].map(function (n) {
-        return h('button', { type: 'button', role: 'tab', 'aria-selected': String(n === days), onclick: function () { statsDays = n; analytics(); } }, 'Last ' + n + ' days');
+        return h('button', { type: 'button', role: 'tab', 'aria-selected': String(n === days), onclick: function () { statsDays = n; analytics(); } }, n + ' days');
       }));
-      var head = [h('h1', {}, 'Analytics'),
-        h('p', { class: 'lead' }, 'How people use ' + site.name + '. Counted by this site itself: no cookies, no addresses stored, and nothing sent to anyone else.'),
-        tabs];
-      if (!t.views && !d.previous.views) {
-        paint(head, h('section', { class: 'card' }, h('h2', {}, 'No visits recorded yet'),
-          h('p', { class: 'muted' }, 'Counting started when this was switched on. Visits to ' + (siteBase(site) || 'the site') + ' will appear here within a minute of happening. Robots, and browsers that ask not to be tracked, are not counted.'),
-          h('p', { class: 'muted small' }, 'To keep your own visits out, add ?dn-notrack=1 to the end of any page address once in each browser you use.')));
-        return;
-      }
-      var rate = t.visitors ? Math.round(t.registerPeople / t.visitors * 1000) / 10 : 0;
-      var tile = function (label, value, note) { return h('section', { class: 'card kpi' }, h('p', { class: 'muted small' }, label), h('p', { class: 'kpi-n' }, value), note); };
-      var devTotal = d.devices.reduce(function (s, x) { return s + x.n; }, 0);
-      var srcTotal = d.sources.reduce(function (s, x) { return s + x.n; }, 0);
+      var since = d.storage.since ? new Date(d.storage.since * 1000).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : null;
+      var settings = h('section', { class: 'card', hidden: true }, h('h2', {}, 'Tracking settings'),
+        h('ul', { class: 'roles-help' },
+          h('li', {}, 'Counted by this site itself. No cookies, no IP addresses, nothing sent to anyone else.'),
+          h('li', {}, 'A visitor is one person for one day. Someone who returns on another day counts again.'),
+          h('li', {}, 'Robots, and browsers that send Do Not Track or Global Privacy Control, are not counted.'),
+          h('li', {}, 'City comes from Cloudflare and is never more exact than the city. Data is kept for about 26 months.'),
+          h('li', {}, 'To keep your own visits out, add ?dn-notrack=1 to the end of any page address once in each browser (?dn-notrack=0 turns it back on).')),
+        h('p', { class: 'muted small' }, d.storage.events ? fmt(d.storage.events) + ' events stored since ' + since + '.' : 'Nothing stored yet. Counting is on and starts with the next visit.'));
+      var ctr = function (c) { return c.visitors ? Math.round(c.registerPeople / c.visitors * 1000) / 10 : 0; };
+      var tile = function (label, value, note, hot) { return h('section', { class: 'card kpi' + (hot ? ' hot' : '') }, h('p', { class: 'muted small' }, label), h('p', { class: 'kpi-n' }, value), note); };
+      var devTotal = d.devices.reduce(function (s0, x) { return s0 + x.n; }, 0);
+      var topDev = d.devices[0];
+      var seen = d.places.reduce(function (s0, x) { return s0 + x.n; }, 0);
+      var placeRows = d.places.map(function (x) { return { name: x.city, n: x.n }; });
+      if (t.visitors > seen && seen) placeRows.push({ name: 'Everywhere else', n: t.visitors - seen });
+      var shares = function (rows, total) {
+        return rows.length ? h('div', { class: 'hbars' }, rows.map(function (r) {
+          var p = total ? Math.round(r.n / total * 100) : 0;
+          return h('div', { class: 'hbar' }, h('span', { class: 'hbar-label', title: r.name }, r.name), h('span', { class: 'hbar-track' }, h('span', { class: 'hbar-fill', style: 'width:' + Math.max(2, p) + '%' })), h('span', { class: 'hbar-n' }, p + '%'));
+        })) : h('p', { class: 'muted small' }, 'Nothing yet.');
+      };
       var top = d.funnel[0].n || 1;
-      paint(head,
+      var tips = d.tips.length ? d.tips : [{ tag: 'Data', text: 'Suggestions appear here once there are enough visits (about 30 page views).' }];
+
+      paint(
+        h('div', { class: 'page-head' }, h('div', {},
+          h('div', { class: 'title-row' }, h('h1', {}, 'Analytics'), h('span', { class: 'chip bad' }, 'Admin and owner only')),
+          h('p', { class: 'lead' }, 'How people find, read and act on ' + site.name + '. No cookies, and no IP addresses are stored.')),
+          h('div', { class: 'stack', style: 'margin-top:0' }, tabs,
+            h('a', { class: 'btn ghost small', href: 'api/analytics/export?site=' + site.id + '&days=' + days, download: 'dnamo-analytics.csv' }, 'Export CSV'),
+            h('button', { class: 'btn ghost small', type: 'button', onclick: function () { settings.hidden = !settings.hidden; } }, 'Tracking settings'))),
+        settings,
         h('div', { class: 'cards kpis' },
-          tile('Visitors', fmt(t.visitors), delta(t.visitors, d.previous.visitors, true)),
-          tile('Page views', fmt(t.views), delta(t.views, d.previous.views, true)),
-          tile('Time on a page', mins(t.readSeconds), h('span', { class: 'muted small' }, 'Average while the page was open')),
-          tile('Register clicks', fmt(t.registerClicks), delta(t.registerClicks, d.previous.registerClicks, true)),
-          tile('Clicked Register', rate + '%', h('span', { class: 'muted small' }, 'Of visitors'))),
-        h('section', { class: 'card' }, h('h2', {}, 'Visits over time'), dailyChart(d)),
-        d.tips.length ? h('section', { class: 'card' }, h('h2', {}, 'What to look at'),
-          h('div', { class: 'tips' }, d.tips.map(function (x) { return h('div', { class: 'tip' }, h('span', { class: 'chip' }, x.tag), h('p', {}, x.text)); }))) : null,
-        h('section', { class: 'card' }, h('h2', {}, 'From arriving to registering'),
-          h('div', { class: 'funnel' }, d.funnel.map(function (f) {
-            return h('div', { class: 'funnel-row' }, h('span', {}, f.step),
-              h('span', { class: 'hbar-track' }, h('span', { class: 'hbar-fill', style: 'width:' + Math.max(2, Math.round(f.n / top * 100)) + '%' })),
-              h('b', {}, fmt(f.n)));
-          }))),
-        h('div', { class: 'cards' },
-          h('section', { class: 'card' }, h('h2', {}, 'Where visitors come from'),
-            d.sources.length ? barRows(d.sources, function (r) { return srcName(r.src); }, function (r) { return r.n; }, srcTotal) : h('p', { class: 'muted' }, 'Nothing yet.')),
-          h('section', { class: 'card' }, h('h2', {}, 'Phone or computer'),
-            d.devices.length ? barRows(d.devices, function (r) { return DEV[r.device] || r.device; }, function (r) { return r.n; }, devTotal) : h('p', { class: 'muted' }, 'Nothing yet.')),
-          h('section', { class: 'card' }, h('h2', {}, 'Where they are'),
-            d.places.length ? barRows(d.places, function (r) { return r.city + (r.region ? ', ' + r.region : ''); }, function (r) { return r.n; }) : h('p', { class: 'muted' }, 'Nothing yet.'))),
-        h('section', { class: 'card' }, h('h2', {}, 'Pages people read'),
-          h('div', { class: 'table', role: 'table' },
-            h('div', { class: 'row head', role: 'row' }, h('span', {}, 'Page'), h('span', {}, 'Views'), h('span', {}, 'Visitors'), h('span', {}, 'Time'), h('span', {}, 'Read')),
-            d.pages.map(function (p) {
-              return h('div', { class: 'row', role: 'row' }, h('span', { class: 'cut', title: p.path }, p.path), h('span', {}, fmt(p.views)), h('span', {}, fmt(p.visitors)),
-                h('span', {}, p.secs == null ? '–' : mins(p.secs)), h('span', {}, p.depth == null ? '–' : Math.round(p.depth) + '%'));
-            })),
-          h('p', { class: 'muted small' }, 'Time is how long the page was open. Read is how far down it was scrolled, on average.')),
+          tile('Visitors', fmt(t.visitors), delta(t.visitors, pv.visitors, true)),
+          tile('Page views', fmt(t.views), delta(t.views, pv.views, true)),
+          tile('Time on a page', t.readSeconds ? clock(t.readSeconds) : '\u2013', h('span', { class: 'muted small' }, 'Average while the page was open')),
+          tile('Register clicks', fmt(t.registerClicks), delta(t.registerClicks, pv.registerClicks, true), true),
+          tile('Click-through rate', ctr(t) + '%', h('span', { class: 'muted small' }, 'Visitors who click Register'))),
+        h('div', { class: 'grid2' },
+          h('section', { class: 'card' }, h('h2', {}, 'Visitors per day'), lineChart(d)),
+          h('section', { class: 'card' }, h('h2', {}, 'Where visitors come from'), donut(d.sources))),
+        h('div', { class: 'grid2' },
+          h('section', { class: 'card' }, h('h2', {}, 'Top pages'),
+            h('div', { class: 'table', role: 'table' },
+              h('div', { class: 'row head p4', role: 'row' }, h('span', {}, 'Page'), h('span', {}, 'Views'), h('span', {}, 'Avg. time'), h('span', {}, 'Left here')),
+              d.pages.length ? d.pages.map(function (p) {
+                return h('div', { class: 'row p4', role: 'row' }, h('span', { class: 'cut', title: p.path }, pageName(p.path)), h('span', {}, fmt(p.views)),
+                  h('span', {}, p.secs == null ? '\u2013' : clock(p.secs)), h('span', {}, p.exitRate + '%'));
+              }) : h('p', { class: 'muted small empty-row' }, 'No pages viewed yet. The most visited pages appear here.')),
+            h('p', { class: 'muted small' }, 'Avg. time is how long a page was open. Left here is the share of visits that ended on that page.')),
+          h('div', { class: 'col' },
+            h('section', { class: 'card' }, h('h2', {}, 'Where they are'), shares(placeRows, t.visitors)),
+            h('section', { class: 'card' }, h('h2', {}, 'Devices'),
+              topDev ? h('p', { class: 'muted small' }, 'Most visitors are on a ' + (topDev.device === 'desktop' ? 'computer' : topDev.device) + (topDev.device === 'phone' ? ', so the mobile layout matters most.' : '.')) : null,
+              shares(d.devices.map(function (x) { return { name: DEV[x.device] || x.device, n: x.n }; }), devTotal)))),
+        h('div', { class: 'grid2 even' },
+          h('section', { class: 'card' }, h('h2', {}, 'From first visit to Register'),
+            h('p', { class: 'muted small' }, 'Share of visitors who reach each step. Register is a click on a Register, Sign up or Tryouts link.'),
+            h('div', { class: 'funnel' }, d.funnel.map(function (f) {
+              return h('div', { class: 'funnel-row' }, h('span', {}, f.step),
+                h('span', { class: 'hbar-track' }, h('span', { class: 'hbar-fill', style: 'width:' + (f.n ? Math.max(2, Math.round(f.n / top * 100)) : 0) + '%' })),
+                h('b', {}, fmt(f.n)));
+            }))),
+          h('section', { class: 'card' }, h('h2', {}, 'Pop-up performance'),
+            h('div', { class: 'table', role: 'table' },
+              h('div', { class: 'row head p4', role: 'row' }, h('span', {}, 'Pop-up'), h('span', {}, 'Shown'), h('span', {}, 'Clicks'), h('span', {}, 'Click rate')),
+              d.popups.length ? d.popups.map(function (p) {
+                return h('div', { class: 'row p4', role: 'row' }, h('span', { class: 'cut', title: p.name }, p.name || 'Untitled'), h('span', {}, fmt(p.shown)), h('span', {}, fmt(p.clicks)),
+                  h('span', {}, p.shown ? (Math.round(p.clicks / p.shown * 1000) / 10) + '%' : '\u2013'));
+              }) : h('p', { class: 'muted small empty-row' }, 'No pop-up has been shown yet. Each live pop-up appears here with how often it was shown and its button clicked.')))),
+        h('section', { class: 'card' }, h('h2', {}, 'Suggestions to improve'),
+          h('div', { class: 'tips' }, tips.map(function (x) { return h('div', { class: 'tip' }, h('span', { class: 'chip' + (x.tag === 'Conversion' ? ' bad' : '') }, x.tag), h('p', {}, x.text)); }))),
         h('section', { class: 'card' }, h('h2', {}, 'Links people clicked'),
-          d.clicks.length ? h('div', { class: 'table', role: 'table' },
+          d.clicks.filter(function (c) { return c.label.indexOf('popup') !== 0; }).length ? h('div', { class: 'table', role: 'table' },
             h('div', { class: 'row head clicks', role: 'row' }, h('span', {}, 'Link'), h('span', {}, 'Kind'), h('span', {}, 'Clicks')),
-            d.clicks.map(function (c) {
+            d.clicks.filter(function (c) { return c.label.indexOf('popup') !== 0; }).map(function (c) {
               return h('div', { class: 'row clicks', role: 'row' }, h('span', { class: 'cut', title: c.target }, (c.text || c.target || '(no text)')),
                 h('span', {}, h('span', { class: 'chip' + (c.label === 'register' ? ' bad' : '') }, c.label)), h('span', {}, fmt(c.n)));
-            })) : h('p', { class: 'muted' }, 'No clicks on Register, outbound, phone or email links yet.')));
+            })) : h('p', { class: 'muted small' }, 'No clicks on Register, outbound, phone or email links yet.')));
     }).catch(function (err) { paint(h('h1', {}, 'Analytics'), h('p', { class: 'msg' }, err.message)); });
   }
 

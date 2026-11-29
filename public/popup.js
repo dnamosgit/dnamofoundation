@@ -46,7 +46,7 @@
     '.dnp-wide .dnp-btn:active{transform:translateY(2px);box-shadow:none}' +
     '.dnp-wide:not(:has(.dnp-img)){display:block;width:360px}' +
     '.dnp-strip{padding:16px 12px 6px;background:#0b0b0b}' +
-    '.dnp-wide.dnp-pinned.dnp-below{position:relative;left:auto;right:auto;top:auto;bottom:auto;width:auto;max-width:none;z-index:auto}' +
+    '.dnp-wide.dnp-pinned.dnp-below{position:relative;left:auto;right:auto;top:auto;bottom:auto;width:auto;max-width:640px;margin:0 auto;z-index:auto}' +
     '@media (max-width:600px){.dnp-card,.dnp-wide{left:12px;right:12px;bottom:12px;width:auto;max-width:none}.dnp-wide.dnp-pinned{left:12px;right:12px;top:92px;bottom:auto;width:auto}.dnp-wide .dnp-img{min-height:150px}.dnp-wide .dnp-text{-webkit-line-clamp:3}}' +
     '@media (prefers-reduced-motion:reduce){.dnp-card{transition:none}.dnp-dot{animation:none}}';
 
@@ -79,8 +79,8 @@
        and has no close button. On every other page it floats in the corner and can be closed. */
     var pin = wide && !opts.preview ? document.querySelector('.hero2') : null;
     if (pin) card.classList.add('dnp-pinned');
-    /* On a phone the card would cover the hero photo, so it sits just below the hero instead */
-    var below = !!pin && window.matchMedia('(max-width: 600px)').matches;
+    /* On a phone or tablet the card would cover the hero photo, so it sits just below the hero instead */
+    var below = !!pin && window.matchMedia('(max-width: 1099px)').matches;
     if (below) card.classList.add('dnp-below');
     if (opts.preview) card.appendChild(el('p', 'dnp-note', 'Preview'));
     /* The wide card opens with a small notification bar: a pulsing dot and "Upcoming event" (or the pop-up's own label) */

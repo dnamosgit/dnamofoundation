@@ -8,7 +8,7 @@ const one = async (env, sql, ...args) => (await env.DB.prepare(sql).bind(...args
 const many = async (env, sql, ...args) => (await env.DB.prepare(sql).bind(...args).all()).results;
 
 // Totals for one stretch of time
-async function totals(env, siteId, from, to) {
+export async function totals(env, siteId, from, to) {
   const v = await one(env, `SELECT COUNT(*) AS views, COUNT(DISTINCT vid) AS visitors FROM analytics_events WHERE site_id = ? AND type = 'view' AND at >= ? AND at < ?`, siteId, from, to);
   const c = await one(env, `SELECT COUNT(*) AS clicks, COUNT(DISTINCT vid) AS people FROM analytics_events WHERE site_id = ? AND type = 'click' AND label = 'register' AND at >= ? AND at < ?`, siteId, from, to);
   const d = await one(env, `SELECT AVG(d) AS avg FROM (SELECT MAX(dur) AS d FROM analytics_events WHERE site_id = ? AND type = 'leave' AND at >= ? AND at < ? GROUP BY pid)`, siteId, from, to);

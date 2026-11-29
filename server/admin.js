@@ -15,6 +15,7 @@ import {
 import { CATEGORIES, anonymous, audit, auditCsv, auditEntry, auditStats, listAudit, verifyAudit } from './audit.js';
 import { ROLES, can, permissionsFor, roleLabel } from './roles.js';
 import { RANGES, report } from './analytics.js';
+import { homeReport } from './overview.js';
 import { checkCode, useRecoveryCode } from './totp.js';
 
 const FILES = { '/admin.css': '/_adm/admin.css', '/admin.js': '/_adm/admin.js' };
@@ -220,6 +221,11 @@ export async function handleAdmin(context, base, sub) {
       if (!s) return fail(404, 'That site does not exist.');
       if (s.kind !== 'full') return json({ site: s.name, untracked: true });
       return json({ site: s.name, ...(await report(env, s.id, days)) });
+    }
+    if (route === 'GET /overview') {
+      const s = await env.DB.prepare('SELECT id, name, kind FROM sites WHERE id = ?').bind(Number(url.searchParams.get('site'))).first();
+      if (!s) return fail(404, 'That site does not exist.');
+      return json(await homeReport(env, user, s));
     }
     if (route === 'GET /approvals') {
       if (!can(user.role, 'popup.publish')) return fail(403, 'Only the owner and admins can approve.');

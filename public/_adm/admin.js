@@ -276,37 +276,58 @@
 
   /* ---------- Overview ---------- */
 
+  /* "12 minutes ago", "Yesterday", or a date */
+  function ago(sec) {
+    var d = Math.floor(Date.now() / 1000) - sec;
+    if (d < 60) return 'just now';
+    if (d < 3600) return Math.floor(d / 60) + ' min ago';
+    if (d < 86400) return Math.floor(d / 3600) + ' hr ago';
+    if (d < 172800) return 'Yesterday';
+    return new Date(sec * 1000).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  }
+  var initials = function (name) { return String(name || '?').split(/\s+/).slice(0, 2).map(function (w) { return w.charAt(0).toUpperCase(); }).join(''); };
+
   function overview() {
-    var role = roleName(session.user.role);
-    var changed = data.customised.length;
-    var edit = isFull() ? h('section', { class: 'card' },
-      h('h2', {}, 'Edit the site'),
-      h('p', { class: 'muted' }, changed ? changed + ' section' + (changed > 1 ? 's' : '') + ' customised so far.' : 'Nothing has been changed yet.'),
-      h('div', { class: 'stack' },
-        jump('Name and logo', 'identity'), jump('Header & footer', 'chrome'), jump('Photos', 'photos'),
-        jump('Page content', 'pages'), jump('Pop-ups', 'popups')))
-      : h('section', { class: 'card' },
-        h('h2', {}, 'Pop-ups for this site'),
-        h('p', { class: 'muted' }, 'This site is hosted elsewhere. Pop-ups you make here show on it once this line is on its pages:'),
-        copyBox(embedCode(site), 2),
-        h('div', { class: 'stack' },
-          h('button', { class: 'btn small', type: 'button', onclick: function () { go('popups'); } }, 'Manage pop-ups')));
-    paint(
-      h('h1', {}, 'Welcome, ' + session.user.name.split(' ')[0]),
-      h('p', { class: 'lead' }, 'You are managing ' + site.name + '.'),
-      !session.user.twoStep && (session.user.role === 'owner' || session.user.role === 'admin') ? h('section', { class: 'card note', style: 'margin-bottom:16px' },
-        h('h2', {}, 'Turn on two-step sign-in'),
-        h('p', { class: 'muted' }, 'Owners and admins can change anything on the sites. A code from an app on your phone, asked for after your password, keeps the account safe even if the password leaks. It takes two minutes.'),
-        h('button', { class: 'btn small', type: 'button', onclick: function () { go('account'); } }, 'Set it up')) : null,
-      h('div', { class: 'cards' },
-        edit,
-        h('section', { class: 'card' },
-          h('h2', {}, 'Your account'),
-          h('p', {}, session.user.email),
-          h('p', { class: 'muted' }, role),
-          h('div', { class: 'stack' },
-            h('button', { class: 'btn ghost small', type: 'button', onclick: function () { go('account'); } }, 'Change password'),
-            jump('People', 'admins'), jump('Sites', 'sites'), jump('Audit log', 'audit')))));
+    var hour = new Date().getHours();
+    var greet = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
+    var body = h('div', null, h('p', { class: 'muted' }, 'Loading...'));
+    paint(h('h1', {}, greet + ', ' + session.user.name.split(' ')[0]),
+      h('p', { class: 'lead' }, 'You are managing ' + site.name + '. ' + roleName(session.user.role) + ' account.'), body);
+    api('GET', '/overview?site=' + site.id).then(function (r) {
+      if (section !== 'overview') return;
+      body.textContent = '';
+      var tile = function (label, value, note) { return h('section', { class: 'card kpi' }, h('p', { class: 'muted small' }, label), h('p', { class: 'kpi-n' }, value), note); };
+      var tiles = null;
+      if (r.week) {
+        var c = r.week.cur, p = r.week.prev;
+        tiles = h('div', { class: 'cards kpis' },
+          tile('Visitors, last 7 days', fmt(c.visitors), delta(c.visitors, p.visitors, true)),
+          tile('Page views', fmt(c.views), delta(c.views, p.views, true)),
+          tile('Register clicks', fmt(c.registerClicks), delta(c.registerClicks, p.registerClicks, true)),
+          tile('Waiting for approval', fmt(r.pending || 0), h('button', { class: 'linkish', type: 'button', onclick: function () { go('approvals'); } }, 'Open approvals')));
+      }
+      var attention = h('section', { class: 'card' }, h('h2', {}, 'Needs your attention'),
+        r.attention.length ? h('div', { class: 'attn' }, r.attention.map(function (a) {
+          return h('div', { class: 'attn-row' },
+            h('span', { class: 'attn-dot ' + a.level, 'aria-hidden': 'true' }),
+            h('div', { class: 'attn-body' }, h('strong', {}, a.title), h('span', { class: 'muted small' }, a.note)),
+            h('button', { class: 'btn ghost small', type: 'button', onclick: function () { go(a.go); } }, a.cta));
+        })) : h('p', { class: 'muted' }, 'All clear. Nothing needs your attention right now.'));
+      var quick = isFull() ? h('section', { class: 'card' }, h('h2', {}, 'Quick actions'),
+        h('div', { class: 'quick' }, [['Edit a page', 'pages'], ['Upload photos', 'photos'], ['Add a coach', 'coaches'], ['New pop-up', 'popups'], ['Invite someone', 'admins'], ['Site settings', 'identity']].map(function (q) { return jump(q[0], q[1]); })))
+        : h('section', { class: 'card' }, h('h2', {}, 'Pop-ups for this site'),
+          h('p', { class: 'muted' }, 'This site is hosted elsewhere. Pop-ups you make here show on it once this line is on its pages:'),
+          copyBox(embedCode(site), 2),
+          h('div', { class: 'stack' }, h('button', { class: 'btn small', type: 'button', onclick: function () { go('popups'); } }, 'Manage pop-ups')));
+      var feed = r.staff ? h('section', { class: 'card' }, h('h2', {}, 'Recent activity'),
+        r.activity.length ? h('div', { class: 'feed' }, r.activity.map(function (e) {
+          return h('div', { class: 'feed-row' }, h('span', { class: 'avatar' }, initials(e.actorName || e.actorEmail)),
+            h('div', { class: 'feed-body' }, h('span', {}, h('strong', {}, e.actorName || e.actorEmail || 'Someone'), ' ' + (e.summary || e.action)),
+              h('span', { class: 'muted small' }, (e.actorRole ? roleName(e.actorRole) + ' · ' : '') + ago(e.at))));
+        })) : h('p', { class: 'muted' }, 'Nothing yet.'),
+        jump('Open the audit log', 'audit')) : null;
+      add(body, [tiles, h('div', { class: 'home-grid' }, attention, quick), feed]);
+    }).catch(function (err) { body.textContent = ''; add(body, h('p', { class: 'msg' }, err.message)); });
   }
 
   /* A button to another screen, only when this role may open it */

@@ -150,6 +150,7 @@
       h('label', { class: 'pick' }, 'Site', select),
       (isFull() ? siteBase(site) : 'https://' + site.hostnames.split(',')[0]) ? h('a', { class: 'btn ghost small', href: isFull() ? siteBase(site) : 'https://' + site.hostnames.split(',')[0], target: '_blank', rel: 'noopener' }, 'View site') : null,
       h('span', { class: 'who' }, state.user.name),
+      h('span', { class: 'role role-' + state.user.role }, roleName(state.user.role)),
       h('button', { class: 'btn ghost small', type: 'button', onclick: function () {
         api('POST', '/logout', {}).then(load, load);
       } }, 'Sign out'));

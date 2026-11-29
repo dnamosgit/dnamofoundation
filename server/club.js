@@ -5,6 +5,7 @@ import { CLUB_DEFAULTS, CLUB_PAGES, keyOf } from './club-content.js';
 import { cleanPage, pageMain } from './club-pages.js';
 import { SHARED_CLEAN, photosCleaner } from './defaults.js';
 import { instagramPosts } from './instagram.js';
+import { videoRatio } from './video.js';
 import { href, list, obj, paragraphs, text, video } from './valid.js';
 
 const kids = (group) => CLUB_PAGES.filter((p) => p.group === group && !p.index && !p.menu)
@@ -146,11 +147,20 @@ export const CLUB = {
     return { html: pageMain(meta.slug, { ...DEFAULTS, ...saved }, live), title: mine ? mine.title : null, was: DEFAULTS[keyOf(meta.slug)].title };
   },
   // What a page needs fetched at the moment it is asked for: the Instagram posts
-  // of a gallery that is set to show them. Returns null when there is nothing to fetch.
+  // of a gallery that is set to show them, and the shape of the home page's video.
+  // Returns null when there is nothing to fetch.
   async live(env, siteId, file, saved) {
     const meta = CLUB_PAGES.find((p) => p.slug + '.html' === file);
     const mine = meta && saved[keyOf(meta.slug)];
-    if (!mine || mine.gallerySource !== 'instagram') return null;
-    return { instagram: await instagramPosts(env, siteId, mine.galleryCount || 12, mine.galleryFeed || '') };
+    const out = {};
+    // The shape of the home page's background video(s), so they can fill the screen
+    const home = saved.home;
+    if (file === 'index.html' && home && home.video) {
+      out.ratios = { video: await videoRatio(env, siteId, home.video), videoPhone: home.videoPhone ? await videoRatio(env, siteId, home.videoPhone) : 0 };
+    }
+    if (mine && mine.gallerySource === 'instagram') {
+      out.instagram = await instagramPosts(env, siteId, mine.galleryCount || 12, mine.galleryFeed || '');
+    }
+    return Object.keys(out).length ? out : null;
   },
 };

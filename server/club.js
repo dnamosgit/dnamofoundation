@@ -24,11 +24,11 @@ const HOME = {
   levelsTitle: 'Choose your path',
   levelsIntro: ["Dnamo FC is committed to nurturing every player's individual growth while teaching the value of teamwork, accountability, and resilience. We provide an age-appropriate curriculum emphasizing technical skills and the joy of play, fostering a lifelong passion for soccer in every child."],
   levels: [
-    { title: 'Juniors', age: '18 months \u2013 3 years', text: 'A first step into the game for little ones, with a parent or caregiver alongside. Movement, ball skills and play in a nurturing space.', href: 'juniors.html' },
-    { title: 'Microsoccer', age: 'Pre-K \u2013 1st grade', text: 'Fun, imaginative environments and a specialized curriculum that promote a love of soccer while developing social, emotional, physical and technical skills.', href: 'microsoccer.html' },
-    { title: 'Recreational', age: '2nd \u2013 3rd grade', text: 'A simple, non-competitive, community-based program that safely introduces new players to soccer and builds confidence and technical skills.', href: 'recreational.html' },
-    { title: 'Competitive', age: 'U9 \u2013 U18', text: 'High-level coaching, preparation and competition through a curriculum that builds soccer IQ, technical skills and mental conditioning.', href: 'competitive.html' },
-    { title: 'Travel', age: 'By tryout', text: 'For highly motivated players seeking advanced education and skill development, with competitive challenges, travel and exposure to scouts.', href: 'travel.html' },
+    { title: 'Juniors', age: '18 months \u2013 3 years', text: 'A first step into the game for little ones, with a parent or caregiver alongside. Movement, ball skills and play in a nurturing space.', expect: '1 session a week, with a parent or caregiver', href: 'juniors.html' },
+    { title: 'Microsoccer', age: 'Pre-K \u2013 1st grade', text: 'Fun, imaginative environments and a specialized curriculum that promote a love of soccer while developing social, emotional, physical and technical skills.', expect: '1 training a week \u00b7 weekend games', href: 'microsoccer.html' },
+    { title: 'Recreational', age: '2nd \u2013 3rd grade', text: 'A simple, non-competitive, community-based program that safely introduces new players to soccer and builds confidence and technical skills.', expect: '1 training a week \u00b7 league games', href: 'recreational.html' },
+    { title: 'Competitive', age: 'U9 \u2013 U18', text: 'For players ready to train more seriously, build their skills, and challenge themselves in competitive games.', expect: '1\u20132 trainings a week \u00b7 league games and tournaments', href: 'competitive.html' },
+    { title: 'Travel', age: 'By tryout', text: 'For players ready for a higher level of competition and a bigger time commitment, with games across the region.', expect: '2\u20133 trainings a week \u00b7 regional travel \u00b7 full-year commitment', href: 'travel.html' },
   ],
   joinTitle: 'Ready to join Dnamo FC?',
   joinText: 'We are always looking to connect with passionate players, families and coaches committed to development and a positive environment.',
@@ -114,7 +114,7 @@ const CLEAN = {
       levels: list(v.levels, 8, 'Club levels').map((l) => {
         const o = obj(l);
         const title = text(o.title, 60, 'A level title');
-        return { title, age: text(o.age, 40, `The ages for "${title}"`, false), text: text(o.text, 400, `The text for "${title}"`, false), href: href(o.href, `"${title}"`) };
+        return { title, age: text(o.age, 40, `The ages for "${title}"`, false), expect: text(o.expect, 120, `What to expect for "${title}"`, false), text: text(o.text, 400, `The text for "${title}"`, false), href: href(o.href, `"${title}"`) };
       }),
       joinTitle: text(v.joinTitle, 80, 'The closing heading'),
       joinText: text(v.joinText, 400, 'The closing text', false),

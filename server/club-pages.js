@@ -86,7 +86,7 @@ export function pageMain(slug, all, live) {
   // When an introduction has a photo beside it and the first section is a table (age groups, fees),
   // the table moves up under the introduction text, so the photo sits beside both and no space is left empty.
   const first = p.sections[0];
-  const merged = !!((p.sidePhoto || p.body.length) && first && !first.highlight && !first.photo && first.rows.length >= 3);
+  const merged = !!(!meta.index && (p.sidePhoto || p.body.length) && first && !first.highlight && !first.photo && first.rows.length >= 3);
   const sections = merged ? p.sections.slice(1) : p.sections;
 
   // The introduction: quick facts, text and buttons, with a photo beside them
@@ -104,9 +104,10 @@ export function pageMain(slug, all, live) {
   // Sections take turns between the dark band and the plain page
   // After an introduction the first section is dark; with none it starts on the plain page
   let dark = !!(p.facts.length || p.body.length || p.buttons.length || p.sidePhoto);
-  const band = (inner, id) => {
+  const band = (inner, id, ctr) => {
     const tag = id ? ` id="${id}"` : '';
-    const html = dark ? `<section class="dark"${tag}><div class="w pad-l club-sec">${inner}</div></section>\n` : `<section class="w pad-l club-sec"${tag}>${inner}</section>\n`;
+    const cls = 'club-sec' + (ctr ? ' ctr' : '');
+    const html = dark ? `<section class="dark"${tag}><div class="w pad-l ${cls}">${inner}</div></section>\n` : `<section class="w pad-l ${cls}"${tag}>${inner}</section>\n`;
     dark = !dark;
     return html;
   };
@@ -114,9 +115,15 @@ export function pageMain(slug, all, live) {
   // An overview page lists its pages as cards
   if (meta.index) {
     const kids = group.filter((g) => !g.index);
-    out += band('<div class="grid">' + kids.map((g, i) => {
+    // Rows are kept even: 6 cards are 3 and 3, 8 cards are 4 and 4, so no card is left alone on the last row
+    const rowsNeeded = Math.ceil(kids.length / 5);
+    const cols = Math.max(1, Math.ceil(kids.length / rowsNeeded));
+    out += band(`<div class="grid cols" style="--cols:${cols}">` + kids.map((g, i) => {
       const k = all[keyOf(g.slug)];
-      return `<a class="card d" href="${g.slug}.html"><span class="num">${String(i + 1).padStart(2, '0')}</span><h3 class="h">${esc(k.title)}</h3><p>${esc(k.lead)}</p><span class="more">Learn more <span class="arr" aria-hidden="true">&rarr;</span></span></a>`;
+      // The ages come from the home page's level cards, so they are changed in one place
+      const level = ((all.home && all.home.levels) || []).find((l) => l.href === g.slug + '.html');
+      const age = level && level.age ? `<p class="lv-age">${esc(level.age)}</p>` : '';
+      return `<a class="card d" href="${g.slug}.html"><span class="num">${String(i + 1).padStart(2, '0')}</span><h3 class="h">${esc(k.title)}</h3>${age}<p>${esc(k.lead)}</p><span class="more">Learn more <span class="arr" aria-hidden="true">&rarr;</span></span></a>`;
     }).join('') + '</div>');
   }
 
@@ -134,7 +141,7 @@ export function pageMain(slug, all, live) {
       inner = `<div class="sec-split${flip ? ' flip' : ''}"><div>${inner}</div><img class="shot" src="${esc(s.photo)}" alt="${esc(s.title || p.title)} at Dnamo FC, San Francisco youth soccer" width="2000" height="1125" loading="lazy"${at(s.photoPos)}></div>`;
       flip = !flip;
     }
-    out += band(inner);
+    out += band(inner, '', meta.index);   // on an overview page the sections under the cards are centred
   }
 
   if (p.people.length) {

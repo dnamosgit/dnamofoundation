@@ -298,7 +298,7 @@ export const CLUB_DEFAULTS = {
 
   competitive: page({
     title: 'Competitive',
-    lead: 'For players ready to train more seriously and compete at a higher level.',
+    lead: 'For players ready to train more seriously, build their skills, and challenge themselves in competitive games.',
     photo: '/hero-1.jpg',
     facts: [{ label: 'Ages', value: 'U9 - U18' }, { label: 'Entry', value: 'Tryouts or evaluation' }, { label: 'Coaches', value: 'Licensed staff' }],
     body: [
@@ -315,7 +315,7 @@ export const CLUB_DEFAULTS = {
 
   travel: page({
     title: 'Travel',
-    lead: 'For highly committed players who want to compete at an advanced level.',
+    lead: 'For players ready for a higher level of competition and a bigger time commitment, with games across the region.',
     photo: '/hero-4.jpg',
     facts: [{ label: 'Training', value: '2-3 sessions a week' }, { label: 'League', value: 'NorCal Premier' }, { label: 'Entry', value: 'Tryouts' }],
     body: [
@@ -415,6 +415,20 @@ export const CLUB_DEFAULTS = {
     lead: 'Week-long programs during every school break, for beginners and experienced players alike.',
     photo: '/hero-2.jpg',
     body: ['Our camps run year-round and are led by expert youth coaches. They focus on progressive skill development, teamwork, fair play and an international philosophy that builds both soccer and real-world skills.'],
+    sections: [
+      section({
+        title: 'What a day at camp looks like',
+        text: ['Here is a sample camp day, so you know how it is set up. Times and activities may vary by camp.'],
+        rows: [
+          { label: 'Ball mastery and dribbling', value: '9:00\u201310:30 AM', note: '' },
+          { label: 'Snack break', value: '10:30\u201310:45 AM', note: '' },
+          { label: 'Passing and receiving', value: '10:45 AM\u201312:00 PM', note: '' },
+          { label: 'Lunch', value: '12:00\u201312:45 PM', note: '' },
+          { label: 'Games and possession', value: '12:45\u20132:00 PM', note: 'Beginner and intermediate: 1v1, 2v1, and 3v2 games, plus an introduction to possession with 4v1 and 3v1 drills. Advanced: 1v1, 2v2, and 3v2 games, plus possession play and tactical discussion.' },
+          { label: 'Scrimmages', value: '2:00\u20132:50 PM', note: '' },
+        ],
+      }),
+    ],
   }),
 
   'summer-camp': page({

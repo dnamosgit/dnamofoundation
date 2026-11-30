@@ -1038,8 +1038,9 @@
     var ticker = lines('Scrolling words', v.ticker, 12, 'One per line. They scroll across the page under the photo.');
     var lEye = input('Small label', v.levelsEyebrow), lTitle = input('Heading', v.levelsTitle);
     var lIntro = paras('Text under the heading', v.levelsIntro, 5);
-    var levels = itemList(v.levels, { addLabel: 'Add a level', max: 8, blank: { title: '', text: '', href: 'programs.html' }, fields: [
+    var levels = itemList(v.levels, { addLabel: 'Add a level', max: 8, blank: { title: '', age: '', text: '', href: 'programs.html' }, fields: [
       { key: 'title', label: 'Name' },
+      { key: 'age', label: 'Ages', hint: 'Shown as a small tag on the card, for example Pre-K \u2013 1st grade.' },
       { key: 'text', label: 'Text', type: 'area', rows: 3 },
       { key: 'href', label: 'Link', hint: 'Where "Explore more" goes.' }
     ] });

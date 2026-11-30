@@ -437,15 +437,27 @@ export const CLUB_DEFAULTS = {
     photo: '/hero-1.jpg',
     facts: [{ label: 'Length', value: 'Week-long' }, { label: 'Options', value: 'Full day or half day' }, { label: 'Extra', value: 'After care' }],
     body: ['Our Summer Camp is a comprehensive, week-long experience where players improve core skills, play in fun tournaments and deepen their love for the game in a supportive, high-energy setting. Expert coaches guide players through an intensive curriculum focused on ball mastery, distribution and teamwork.'],
-    buttons: [{ label: 'Full day info', href: BYGA + '/programs/6pv0snhxwj/signup' }, { label: 'Half day info', href: BYGA + '/programs/4b5j5a1ywg/signup' }, { label: 'After care info', href: BYGA + '/programs/ml8gz8byxd/signup' }],
+    buttons: [{ label: 'Full day info', href: BYGA + '/programs/6pv0snhxwj/signup' }],
+    sections: [
+      section({
+        title: 'Camp options',
+        text: ['Sign-ups for the half day and after care options are opening soon. The details will be posted here, with the sign-up links, as soon as they are ready.'],
+        rows: [
+          { label: 'Full day', value: 'Available now', note: 'A full day of training, games and scrimmages. See a sample day on the Camps page.' },
+          { label: 'Half day', value: 'Coming soon', note: 'Details and sign-up will be posted here.' },
+          { label: 'After care', value: 'Coming soon', note: 'Details and sign-up will be posted here.' },
+        ],
+      }),
+    ],
   }),
 
   'future-soccer-star': page({
     title: 'Future Soccer Star Shootout',
     lead: 'Fun. No pressure. Just soccer.',
-    photo: '/hero-2.jpg',
-    facts: [{ label: 'Ages', value: '3 - 8' }, { label: 'Cost', value: 'Free' }],
-    body: ['Introduce your child to the game in a supportive, high-energy environment. Whether they are brand new or already playing rec, this event is designed to build confidence and give parents a first-hand look at our club culture.'],
+    photo: '/media/0cdc8ea45210146122a57f64',
+    photoPos: '46% 47%',
+    facts: [{ label: 'Ages', value: '18 months - 3 years' }, { label: 'Cost', value: 'Free' }],
+    body: ['A free, playful introduction to soccer for little ones ages 18 months to 3 years. Come kick a ball, play some games, and have fun with us!'],
     buttons: [{ label: 'Sign up here', href: BYGA + '/programs/gs05avdyw2/signup' }],
     sections: [
       section({ title: 'What to expect', points: ['**Skill-building.** Age-appropriate activities and "shootout" games.', '**The vibe.** 100% encouragement. This is not a tryout.', '**The goal.** Helping young players fall in love with the sport.'] }),
@@ -456,8 +468,8 @@ export const CLUB_DEFAULTS = {
   'microsoccer-shootout': page({
     title: 'Microsoccer Shootout',
     lead: 'A free event for our youngest players, and our way of giving back.',
-    photo: '/hero-2.jpg',
-    facts: [{ label: 'Cost', value: 'Free' }],
+    photo: '/media/acf3576719b96f01cee4f322',
+    facts: [{ label: 'Grades', value: 'PK - 1st grade' }, { label: 'Cost', value: 'Free' }],
     body: ['We are committed to nurturing the next generation of soccer lovers through our Microsoccer program. This free shootout offers fun, engaging activities that introduce our youngest players to the game, fostering joy, teamwork and a lifelong love for soccer.'],
     buttons: info(CONTACT_FORM),
   }),
@@ -472,7 +484,7 @@ export const CLUB_DEFAULTS = {
 
   'winter-camp': page({
     title: 'Winter Camp',
-    lead: 'High-level training that keeps skills moving forward through the cold season.',
+    lead: 'Keep playing over winter break with skill work, small-sided games, and plenty of touches on the ball.',
     photo: '/hero-4.jpg',
     body: ['Our Winter Camp offers an intensive training environment designed to prevent skill regression and advance technical proficiency. Led by licensed coaches, the program uses fast-paced indoor or outdoor activities. It is the ideal opportunity for dedicated players to maintain peak performance and prepare for the spring season.'],
     buttons: info(CONTACT_FORM),

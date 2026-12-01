@@ -930,6 +930,8 @@
       return h('option', { value: o[0], selected: (v.bannerHeight || '') === o[0] }, o[1]);
     }));
     var photoFocus = focusTool({ pos: v.photoPos, ratio: function () { return BANNER_RATIO[bannerH.value] || 3; }, url: function () { return photo.read()[0] || ''; } });
+    var bannerVideo = input('Banner video link (optional)', v.bannerVideo || '', { placeholder: 'https://' },
+      'Paste a YouTube or Vimeo link, or a link to an .mp4 file. It plays silently on a loop behind the title, in place of the photo. The photo above is still used while the video loads, and for visitors who prefer less motion. Leave empty to show just the photo.');
     var sideFocus = focusTool({ pos: v.sidePhotoPos, ratio: 1.4, url: function () { return side.read()[0] || ''; } });
     photo.on(photoFocus.refresh); side.on(sideFocus.refresh);
     bannerH.addEventListener('change', function () { photoFocus.refresh(); });
@@ -987,7 +989,7 @@
     syncSource();
     var read = function () {
       return {
-        eyebrow: eyebrow.input.value, title: title.input.value, lead: lead.input.value, photo: photo.read()[0] || '', photoPos: photoFocus.read(), bannerHeight: bannerH.value, sidePhoto: side.read()[0] || '', sidePhotoPos: sideFocus.read(),
+        eyebrow: eyebrow.input.value, title: title.input.value, lead: lead.input.value, photo: photo.read()[0] || '', photoPos: photoFocus.read(), bannerVideo: bannerVideo.input.value, bannerHeight: bannerH.value, sidePhoto: side.read()[0] || '', sidePhotoPos: sideFocus.read(),
         facts: facts.read(), body: body.read(), buttons: btns.read(),
         sections: sections.read().map(function (x) {
           return { title: x.title, text: parasRead(x.text), points: linesRead(x.points), rows: pipesRead(x.rows, ['label', 'value', 'note']), buttons: pipesRead(x.buttons, ['label', 'href']), photo: x.photo || '', photoPos: x.photoPos || '', highlight: !!x.highlight };
@@ -1001,7 +1003,7 @@
       h('section', { class: 'card' }, h('h2', {}, 'Banner'),
         h('p', { class: 'muted' }, 'The wide photo across the top of the page, with the title over it. A wide photo works best.'),
         eyebrow, title, lead, h('h3', {}, 'Banner photo'), photo.el,
-        h('label', { class: 'field' }, h('span', {}, 'Banner height'), bannerH), photoFocus.el),
+        h('label', { class: 'field' }, h('span', {}, 'Banner height'), bannerH), photoFocus.el, bannerVideo),
       h('section', { class: 'card' }, h('h2', {}, 'Introduction'), facts, body, btns,
         h('h3', {}, 'Photo beside the introduction'), side.el, sideFocus.el),
       h('section', { class: 'card' }, h('h2', {}, 'Sections'),

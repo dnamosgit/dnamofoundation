@@ -3,7 +3,7 @@
 // (tools/build-club.mjs) and redraws a page once it has been edited in the admin.
 import { CLUB_PAGES, keyOf } from './club-content.js';
 import { BEHOLD_FEED } from './instagram.js';
-import { focus, href, image, list, multiline, obj, paragraphs, text } from './valid.js';
+import { focus, href, image, list, multiline, obj, paragraphs, text, video } from './valid.js';
 
 // How tall the banner across the top of a page is (empty is the standard height)
 export const BANNER_HEIGHTS = [
@@ -54,6 +54,19 @@ function sectionInner(s) {
   return inner + rows(s.rows) + buttons(s.buttons);
 }
 
+// A banner video: a muted, looping player behind the title. A YouTube or Vimeo link becomes
+// an embedded player; anything else is played as a video file. The photo stays underneath
+// (and is the picture shown while the video loads, or to visitors who ask for reduced motion).
+function bannerVideo(url, poster, pos) {
+  const frame = (src) => `<iframe src="${src}" title="Banner video" loading="lazy" allow="autoplay; encrypted-media; picture-in-picture" tabindex="-1" aria-hidden="true"></iframe>`;
+  let player;
+  let m = url.match(/^https:\/\/(?:www\.|m\.)?(?:youtube\.com\/(?:watch\?(?:[^#]*&)?v=|shorts\/|embed\/|live\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/i);
+  if (m) player = frame(`https://www.youtube-nocookie.com/embed/${m[1]}?autoplay=1&amp;mute=1&amp;loop=1&amp;playlist=${m[1]}&amp;controls=0&amp;playsinline=1&amp;rel=0&amp;disablekb=1`);
+  else if ((m = url.match(/^https:\/\/(?:www\.|player\.)?vimeo\.com\/(?:video\/)?(\d+)(?:\/([0-9a-f]{6,20}))?/i))) player = frame(`https://player.vimeo.com/video/${m[1]}?${m[2] ? 'h=' + m[2] + '&amp;' : ''}background=1&amp;autoplay=1&amp;muted=1&amp;loop=1`);
+  else player = `<video src="${esc(url)}"${poster ? ` poster="${esc(poster)}"` : ''} autoplay muted loop playsinline preload="metadata"${at(pos)}></video>`;
+  return `<div class="ph-vid" aria-hidden="true">${player}</div>`;
+}
+
 // The inner HTML of <main> for one page. all holds every page's content plus the home page's.
 // live holds what is fetched at the moment a page is asked for: { instagram: [{ img, href, alt }] }.
 export function pageMain(slug, all, live) {
@@ -65,8 +78,9 @@ export function pageMain(slug, all, live) {
   // The banner across the top: the page photo with the title over it
   const family = group.length ? group[0].menu || group[0].label : '';
   const tall = BANNER_HEIGHTS.some((b) => b.id && b.id === p.bannerHeight) ? ' bh-' + p.bannerHeight : '';
-  out += `<section class="pagehero${p.photo ? '' : ' plain'}${tall}">`;
+  out += `<section class="pagehero${p.photo || p.bannerVideo ? '' : ' plain'}${tall}">`;
   if (p.photo) out += `<img src="${esc(p.photo)}" alt="" width="2000" height="1125" fetchpriority="high"${at(p.photoPos)}>`;
+  if (p.bannerVideo) out += bannerVideo(p.bannerVideo, p.photo, p.photoPos);
   out += '\n  <div class="w ph-in">';
   if (family || p.eyebrow) out += `<p class="eyebrow">${esc(family || p.eyebrow)}</p>`;
   out += `<h1 class="h">${esc(p.title)}</h1>`;
@@ -214,6 +228,7 @@ export function cleanPage(v) {
     lead: text(v.lead, 200, 'The line under the title', false),
     photo: image(v.photo, 'The banner photo'),
     photoPos: focus(v.photoPos),
+    bannerVideo: video(v.bannerVideo),
     bannerHeight: BANNER_HEIGHTS.some((b) => b.id === v.bannerHeight) ? String(v.bannerHeight || '') : '',
     sidePhoto: image(v.sidePhoto, 'The photo beside the introduction'),
     sidePhotoPos: focus(v.sidePhotoPos),

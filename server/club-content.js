@@ -49,7 +49,7 @@ export const CLUB_PAGES = [
 export const keyOf = (slug) => slug.replace(/-/g, '');
 
 const page = (p) => ({
-  eyebrow: '', title: '', lead: '', photo: '', photoPos: '', bannerHeight: '', sidePhoto: '', sidePhotoPos: '', facts: [], body: [], buttons: [], sections: [],
+  eyebrow: '', title: '', lead: '', photo: '', photoPos: '', bannerVideo: '', bannerHeight: '', sidePhoto: '', sidePhotoPos: '', facts: [], body: [], buttons: [], sections: [],
   peopleTitle: '', peopleIntro: '', peopleOrder: 'title', people: [],
   galleryTitle: '', galleryIntro: '', gallerySource: 'photos', galleryCount: 12, galleryFeed: '', gallery: [], ...p,
 });

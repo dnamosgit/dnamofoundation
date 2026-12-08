@@ -94,14 +94,21 @@ function feeId(s) {
   return t.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'more';
 }
 
-// A program page's link to the fees page is pointed at that program's own prices
+// Every program and camp page (all but Juniors) has a "Fees" button. It goes to that program's
+// own prices, or to the start of the price list when the fees page has no group for it.
 const FEE_FOR = { microsoccer: 'microsoccer', recreational: 'recreational', competitive: 'competitive', travel: 'competitive' };
+const FEE_LINK = /^\/?fees(\.html)?(#[a-z-]*)?$/;
 function toFees(slug, page, all) {
-  const want = FEE_FOR[slug];
+  const meta = CLUB_PAGES.find((x) => x.slug === slug);
+  if (!['programs', 'camps'].includes(meta.group) || slug === 'juniors') return page;
   const fees = all[keyOf('fees')];
-  if (!want || !fees || !fees.sections.some((s) => feeId(s) === want)) return page;
-  const fix = (list) => list.map((b) => (/^\/?fees(\.html)?$/.test(b.href) ? { ...b, href: 'fees.html#' + want } : b));
-  return { ...page, buttons: fix(page.buttons), sections: page.sections.map((s) => ({ ...s, buttons: fix(s.buttons) })) };
+  const own = FEE_FOR[slug];
+  const href = 'fees.html#' + (own && fees && fees.sections.some((s) => feeId(s) === own) ? own : 'prices');
+  const fix = (list) => list.map((b) => (FEE_LINK.test(b.href) && !b.href.includes('#') ? { ...b, href } : b));
+  const out = { ...page, buttons: fix(page.buttons), sections: page.sections.map((s) => ({ ...s, buttons: fix(s.buttons) })) };
+  const has = [out, ...out.sections].some((x) => x.buttons.some((b) => FEE_LINK.test(b.href)));
+  if (!has) out.buttons = [...out.buttons, { label: 'Fees', href }];
+  return out;
 }
 
 function feeCard(r) {
@@ -124,7 +131,8 @@ function feeBlocks(p, band) {
   const folded = p.sections.filter((s) => !s.rows.length && s.points.length && !s.buttons.length);
   const jumps = p.sections.filter((s) => s.rows.length || s.buttons.length).map((s) => [feeId(s), short(s.title)]);
   if (folded.length) jumps.push([feeId(folded[0]), short(folded[0].title)]);
-  let out = `<nav class="fee-jump" aria-label="Jump to fees"><div>${jumps.map(([id, label]) => `<a class="sub" href="#${id}">${esc(label)}</a>`).join('')}</div></nav>\n`;
+  let out = `<span id="prices" class="fee-anchor"></span>
+<nav class="fee-jump" aria-label="Jump to fees"><div>${jumps.map(([id, label]) => `<a class="sub" href="#${id}">${esc(label)}</a>`).join('')}</div></nav>\n`;
   let done = false;
   for (const s of p.sections) {
     const head = s.title ? `<h2 class="h">${esc(s.title)}</h2>` : '';
@@ -178,12 +186,14 @@ export function pageMain(slug, all, live) {
   // When an introduction has a photo beside it and the first section is a table (age groups, fees),
   // the table moves up under the introduction text, so the photo sits beside both and no space is left empty.
   const first = p.sections[0];
-  const merged = !!(!meta.index && slug !== 'fees' && (p.sidePhoto || p.body.length) && first && !first.highlight && !first.photo && first.rows.length >= 3);
+  // The resources page does the same with its partner's details, so they are read beside the photo.
+  const beside = slug === 'resources' && !!p.sidePhoto;
+  const merged = !!(!meta.index && slug !== 'fees' && (p.sidePhoto || p.body.length) && first && !first.highlight && !first.photo && (first.rows.length >= 3 || beside));
   const sections = merged ? p.sections.slice(1) : p.sections;
 
   // The introduction: quick facts, text and buttons, with a photo beside them
   if (p.facts.length || p.body.length || p.buttons.length || p.sidePhoto) {
-    out += `<section class="w ${p.sidePhoto ? 'split2 ' : ''}club-top${merged ? ' merged' : ''}${p.sidePhoto ? '' : ' centered'}">\n  <div>`;
+    out += `<section class="w ${p.sidePhoto ? 'split2 ' : ''}club-top${merged ? ' merged' : ''}${beside ? ' beside' : ''}${p.sidePhoto ? '' : ' centered'}">\n  <div>`;
     if (p.facts.length) out += '<dl class="facts">' + p.facts.map((f) => `<div><dt>${esc(f.label)}</dt><dd>${esc(f.value)}</dd></div>`).join('') + '</dl>';
     if (p.body.length) out += '<div class="prose">' + p.body.map((x) => `<p>${rich(x)}</p>`).join('') + '</div>';
     out += buttons(p.buttons);

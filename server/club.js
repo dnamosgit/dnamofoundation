@@ -56,7 +56,7 @@ const DEFAULTS = {
       { label: 'Dnamo Academy', href: 'https://www.dnamoacademy.org/', children: [] },
       { label: 'Team Store', href: 'https://www.soccer.com/club/2001959548#/2001959548/fanwear?brand=nike', children: [] },
     ],
-    button: { label: 'Contact us', href: 'contact.html' },
+    button: { label: 'Contact us', href: 'https://dnamofc.byga.net/f/tesnnlnaks' },
   },
   footer: {
     links: [

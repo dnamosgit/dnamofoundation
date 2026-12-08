@@ -1037,6 +1037,7 @@
       'Paste a YouTube or Vimeo link, or a link to an .mp4 file. It plays silently on a loop behind the headline, in place of the photo slideshow. Leave empty to show the photos.');
     var videoPhone = input('Phone video link (optional)', v.videoPhone || '', { placeholder: 'https://' },
       'A tall (vertical) video for phones, from Vimeo, YouTube or an .mp4 link. Phones play this one; tablets and computers play the background video above. Leave empty to use the same video everywhere.');
+    var posterPhone = photoList(v.posterPhone ? [v.posterPhone] : [], 1, 1600);
     var ticker = lines('Scrolling words', v.ticker, 12, 'One per line. They scroll across the page under the photo.');
     var lEye = input('Small label', v.levelsEyebrow), lTitle = input('Heading', v.levelsTitle);
     var lIntro = paras('Text under the heading', v.levelsIntro, 5);
@@ -1052,6 +1053,9 @@
     var jBtn = pair('Button', v.joinButton);
     return [
       h('section', { class: 'card' }, h('h2', {}, 'Top of the page'), kicker, headline, intro, b1.el, b2.el, video, videoPhone,
+        h('h3', {}, 'Phone video: first picture'),
+        h('p', { class: 'muted' }, 'A screenshot of the very first moment of the phone video. Phones show it while the video loads, so it blends in. Change it whenever you change the phone video. Computers and tablets use the first photo of the home page slideshow.'),
+        posterPhone.el,
         h('p', { class: 'muted small' }, 'The slideshow photos are changed under Photos. Leave a button label empty to hide that button.')),
       h('section', { class: 'card' }, h('h2', {}, 'Scrolling words'), ticker),
       h('section', { class: 'card' }, h('h2', {}, 'Upcoming event'),
@@ -1062,7 +1066,7 @@
       h('section', { class: 'card' }, h('h2', {}, 'Closing section'),
         h('p', { class: 'muted' }, 'Shown at the bottom of every page of the site.'), jTitle, jText, jBtn.el,
         actions('home', function () {
-          return { kicker: kicker.input.value, headline: headline.input.value, intro: intro.input.value, video: video.input.value, videoPhone: videoPhone.input.value,
+          return { kicker: kicker.input.value, headline: headline.input.value, intro: intro.input.value, video: video.input.value, videoPhone: videoPhone.input.value, posterPhone: posterPhone.read()[0] || '',
             button1: b1.read(), button2: b2.read(), ticker: ticker.read(),
             levelsEyebrow: lEye.input.value, levelsTitle: lTitle.input.value, levelsIntro: lIntro.read(), levels: levels.read(),
             joinTitle: jTitle.input.value, joinText: jText.input.value, joinButton: jBtn.read() };

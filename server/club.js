@@ -6,7 +6,7 @@ import { cleanPage, pageMain } from './club-pages.js';
 import { SHARED_CLEAN, photosCleaner } from './defaults.js';
 import { instagramPosts } from './instagram.js';
 import { videoRatio } from './video.js';
-import { href, list, obj, paragraphs, text, video } from './valid.js';
+import { href, image, list, obj, paragraphs, text, video } from './valid.js';
 
 const kids = (group) => CLUB_PAGES.filter((p) => p.group === group && !p.index && !p.menu)
   .map((p) => ({ label: p.label, href: p.slug + '.html' }));
@@ -17,6 +17,7 @@ const HOME = {
   intro: "We believe that soccer is more than just a game. It's a way of life.",
   video: '',
   videoPhone: '',
+  posterPhone: '',
   button1: { label: 'Explore programs', href: 'programs.html' },
   button2: { label: 'Camps', href: 'camps.html' },
   ticker: CLUB_PAGES.filter((p) => p.group === 'programs' && !p.index).map((p) => p.label),
@@ -105,6 +106,8 @@ const CLEAN = {
       video: video(v.video),
       // A separate video for phones. It needs the main video too, which tablets and computers use.
       videoPhone: v.video ? video(v.videoPhone) : '',
+      // The first frame of the phone video, shown on phones while it loads
+      posterPhone: v.video && v.videoPhone ? image(v.posterPhone, 'The phone video picture') : '',
       button1: button(v.button1, 'The first button'),
       button2: button(v.button2, 'The second button'),
       ticker: list(v.ticker, 12, 'Scrolling words').map((w) => text(w, 40, 'A scrolling word', false)).filter(Boolean),

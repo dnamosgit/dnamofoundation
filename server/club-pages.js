@@ -94,13 +94,13 @@ function feeId(s) {
   return t.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'more';
 }
 
-// Every program and camp page (all but Juniors) has a "Fees" button. It goes to that program's
+// Every program page (all but Juniors) has a "Fees" button; camps do not. It goes to that program's
 // own prices, or to the start of the price list when the fees page has no group for it.
 const FEE_FOR = { microsoccer: 'microsoccer', recreational: 'recreational', competitive: 'competitive', travel: 'competitive' };
 const FEE_LINK = /^\/?fees(\.html)?(#[a-z-]*)?$/;
 function toFees(slug, page, all) {
   const meta = CLUB_PAGES.find((x) => x.slug === slug);
-  if (!['programs', 'camps'].includes(meta.group) || slug === 'juniors') return page;
+  if (meta.group !== 'programs' || slug === 'juniors') return page;
   const fees = all[keyOf('fees')];
   const own = FEE_FOR[slug];
   const href = 'fees.html#' + (own && fees && fees.sections.some((s) => feeId(s) === own) ? own : 'prices');

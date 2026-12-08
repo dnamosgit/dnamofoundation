@@ -67,11 +67,89 @@ function bannerVideo(url, poster, pos) {
   return `<div class="ph-vid" aria-hidden="true">${player}</div>`;
 }
 
+// --- The fees page ------------------------------------------------------------
+// Prices are drawn as centred cards, each group has its own address (fees.html#competitive),
+// and a program page's "Fees" button goes straight to that program's group.
+
+const svg = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const FEE_ICONS = [
+  [/uniform|kit/i, svg('<path d="M8 3 3 6l2 5 3-1v11h8V10l3 1 2-5-5-3a4 4 0 0 1-8 0Z"/>')],
+  [/cup|tournament/i, svg('<path d="M8 4h8v5a4 4 0 0 1-8 0Z"/><path d="M8 6H4v1a4 4 0 0 0 4 4M16 6h4v1a4 4 0 0 1-4 4M12 13v4M8 21h8M9 21l1-4h4l1 4"/>')],
+  [/permit/i, svg('<path d="M12 21s-7-6-7-11.5a7 7 0 0 1 14 0C19 15 12 21 12 21Z"/><circle cx="12" cy="9.5" r="2.5"/>')],
+  [/contract|season/i, svg('<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/>')],
+  [/registration|admin/i, svg('<rect x="5" y="4" width="14" height="17" rx="3"/><path d="M9 4V3h6v1M9 11h6M9 15h4"/>')],
+  [/training|futsal/i, svg('<circle cx="12" cy="12" r="9"/><path d="m12 8 4 2.9-1.5 4.6h-5L8 10.9ZM12 3v5M20.6 9.4 16 10.9M17.3 19.4l-2.8-3.9M6.7 19.4l2.8-3.9M3.4 9.4 8 10.9"/>')],
+];
+const FEE_OTHER = svg('<circle cx="12" cy="12" r="9"/><path d="M12 7v10M15 9.5c-.5-1-1.7-1.5-3-1.5-1.7 0-3 .8-3 2s1.3 1.7 3 2 3 .8 3 2-1.3 2-3 2c-1.3 0-2.5-.5-3-1.5"/>');
+
+// The address of one block of the fees page, from its heading
+function feeId(s) {
+  const t = String(s.title || '');
+  if (s.rows.length) {
+    const known = ['microsoccer', 'recreational', 'competitive', 'winter'].find((k) => t.toLowerCase().includes(k));
+    if (known) return known;
+  }
+  if (/financial aid|scholarship/i.test(t)) return 'financial-aid';
+  if (/refund/i.test(t)) return 'refunds';
+  return t.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'more';
+}
+
+// A program page's link to the fees page is pointed at that program's own prices
+const FEE_FOR = { microsoccer: 'microsoccer', recreational: 'recreational', competitive: 'competitive', travel: 'competitive' };
+function toFees(slug, page, all) {
+  const want = FEE_FOR[slug];
+  const fees = all[keyOf('fees')];
+  if (!want || !fees || !fees.sections.some((s) => feeId(s) === want)) return page;
+  const fix = (list) => list.map((b) => (/^\/?fees(\.html)?$/.test(b.href) ? { ...b, href: 'fees.html#' + want } : b));
+  return { ...page, buttons: fix(page.buttons), sections: page.sections.map((s) => ({ ...s, buttons: fix(s.buttons) })) };
+}
+
+function feeCard(r) {
+  const [name, ...rest] = r.label.split(' \u00b7 ');
+  const tag = rest.join(' \u00b7 ');
+  const m = String(r.value).match(/^(\$[\d,]+(?:\s*[-\u2013]\s*\$?[\d,]+)?)\s*(per season|per year|per month|annual)?$/i);
+  const price = m ? `<strong class="fee-amt">${esc(m[1])}</strong>${m[2] ? `<span class="fee-per">${esc(m[2])}</span>` : ''}`
+    : r.value ? `<strong class="fee-amt word">${esc(r.value)}</strong>` : '';
+  const icon = (FEE_ICONS.find(([re]) => re.test(name)) || [null, FEE_OTHER])[1];
+  return `<li class="fee${/^training/i.test(name) ? ' main' : ''}"><span class="fee-ic">${icon}</span><h3>${esc(name)}</h3>`
+    + `${tag ? `<p class="fee-tag">${esc(tag)}</p>` : ''}<p class="fee-price">${price}</p>${r.note ? `<p class="fee-note">${esc(r.note)}</p>` : ''}</li>`;
+}
+
+const short = (t) => String(t).replace(/\s*\(.*?\)\s*/g, ' ').replace(/\s+(teams?|program)\s*$/i, '').replace(/\s+policy\s*$/i, 's').trim();
+const paras = (items) => (items.length ? '<div class="prose">' + items.map((x) => `<p>${rich(x)}</p>`).join('') + '</div>' : '');
+
+// The jump buttons, then the blocks. band() is the page's own light/dark alternation.
+function feeBlocks(p, band) {
+  const prices = p.sections.filter((s) => s.rows.length);
+  const folded = p.sections.filter((s) => !s.rows.length && s.points.length && !s.buttons.length);
+  const jumps = p.sections.filter((s) => s.rows.length || s.buttons.length).map((s) => [feeId(s), short(s.title)]);
+  if (folded.length) jumps.push([feeId(folded[0]), short(folded[0].title)]);
+  let out = `<nav class="fee-jump" aria-label="Jump to fees"><div>${jumps.map(([id, label]) => `<a class="sub" href="#${id}">${esc(label)}</a>`).join('')}</div></nav>\n`;
+  let done = false;
+  for (const s of p.sections) {
+    const head = s.title ? `<h2 class="h">${esc(s.title)}</h2>` : '';
+    if (prices.includes(s)) {
+      out += band(head + paras(s.text) + `<ul class="fees n${s.rows.length}">${s.rows.map(feeCard).join('')}</ul>` + buttons(s.buttons), feeId(s), true);
+    } else if (folded.includes(s)) {
+      if (done) continue;
+      done = true;
+      out += band(head + '<div class="fee-folds">' + folded.map((f, i) =>
+        `<details class="fee-fold"${i ? '' : ' open'}><summary>${esc(i ? f.title : (f.text[0] || f.title).replace(/\*\*/g, ''))}</summary>`
+        + paras(i ? f.text : f.text.slice(1)) + `<ul>${f.points.map((x) => `<li>${rich(x)}</li>`).join('')}</ul></details>`).join('') + '</div>', feeId(s), true);
+    } else {
+      const photo = s.photo ? `<img class="fee-photo" src="${esc(s.photo)}" alt="${esc(s.title || p.title)} at Dnamo FC, San Francisco youth soccer" width="2000" height="1125" loading="lazy"${at(s.photoPos)}>` : '';
+      const tiles = s.points.length ? `<ul class="fee-tiles">${s.points.map((x) => `<li>${rich(x)}</li>`).join('')}</ul>` : '';
+      out += band(photo + head + paras(s.text) + tiles + buttons(s.buttons), feeId(s), true);
+    }
+  }
+  return out;
+}
+
 // The inner HTML of <main> for one page. all holds every page's content plus the home page's.
 // live holds what is fetched at the moment a page is asked for: { instagram: [{ img, href, alt }] }.
 export function pageMain(slug, all, live) {
   const meta = CLUB_PAGES.find((p) => p.slug === slug);
-  const p = all[keyOf(slug)];
+  const p = toFees(slug, all[keyOf(slug)], all);
   const group = meta.group ? CLUB_PAGES.filter((x) => x.group === meta.group) : [];
   let out = '';
 
@@ -100,7 +178,7 @@ export function pageMain(slug, all, live) {
   // When an introduction has a photo beside it and the first section is a table (age groups, fees),
   // the table moves up under the introduction text, so the photo sits beside both and no space is left empty.
   const first = p.sections[0];
-  const merged = !!(!meta.index && (p.sidePhoto || p.body.length) && first && !first.highlight && !first.photo && first.rows.length >= 3);
+  const merged = !!(!meta.index && slug !== 'fees' && (p.sidePhoto || p.body.length) && first && !first.highlight && !first.photo && first.rows.length >= 3);
   const sections = merged ? p.sections.slice(1) : p.sections;
 
   // The introduction: quick facts, text and buttons, with a photo beside them
@@ -142,7 +220,8 @@ export function pageMain(slug, all, live) {
   }
 
   let flip = false;
-  for (const s of sections) {
+  if (slug === 'fees') out += feeBlocks(p, band);
+  for (const s of slug === 'fees' ? [] : sections) {
     let inner = sectionInner(s);
     // A call to action stands apart: large and centred on its own dark band
     if (s.highlight) {
